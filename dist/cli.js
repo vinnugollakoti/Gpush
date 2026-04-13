@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 import { runAccess, runBranchPush, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runVerify, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const pkg = require("../package.json");
 async function main() {
     const [, , command, ...rest] = process.argv;
     if (!command || command === "--help" || command === "-h" || command === "help" || command === "-list" || command === "list") {
         printHelp();
+        return;
+    }
+    if (command === "-v" || command === "--version" || command === "version") {
+        console.log(pkg.version);
         return;
     }
     try {
