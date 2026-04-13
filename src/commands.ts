@@ -18,6 +18,7 @@ import {
 import { celebrate, celebrateSetup, info, list, note, section, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline/promises";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,6 +39,55 @@ function openUrl(url: string): void {
   });
   child.on("error", () => {});
   child.unref();
+}
+
+async function askRepoVisibility(): Promise<Visibility> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  const raw = (
+    await rl.question('Repository visibility? Enter "p" for public or "r" for private [default: r/private]: ')
+  )
+    .trim()
+    .toLowerCase();
+  rl.close();
+  return raw === "p" || raw === "public" ? "public" : "private";
+}
+
+async function askMergePreference(): Promise<"main" | "other" | "skip"> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  const raw = (
+    await rl.question('Ready to merge. Enter "m" to merge with main, "n" to merge with another branch, or press Enter to skip: ')
+  )
+    .trim()
+    .toLowerCase();
+  rl.close();
+
+  if (raw === "m" || raw === "main") {
+    return "main";
+  }
+
+  if (raw === "n" || raw === "other") {
+    return "other";
+  }
+
+  return "skip";
+}
+
+async function askTargetBranch(): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  const raw = (await rl.question('Target branch name [default: main]: ')).trim();
+  rl.close();
+  return raw || "main";
 }
 
 function sanitizeRepoName(value: string): string {
@@ -112,21 +162,21 @@ export async function runSetup(): Promise<void> {
   const me = await getAuthenticatedUser({
     username: existingConfig?.username ?? "",
     token,
-    defaultVisibility: setup.defaultVisibility,
+    defaultVisibility: existingConfig?.defaultVisibility === "public" ? "public" : "private",
     clientId: setup.clientId ?? undefined
   });
 
   saveConfig({
     username: me.login,
     token,
-    defaultVisibility: setup.defaultVisibility,
+    defaultVisibility: existingConfig?.defaultVisibility === "public" ? "public" : "private",
     clientId: setup.clientId ?? undefined
   });
 
-  celebrateSetup(me.login, setup.defaultVisibility);
+  celebrateSetup(me.login, "visibility chosen during init");
   success(`Signed in successfully as ${me.login}.`);
   info("Config file", "~/.gpush/config.json");
-  info("Default visibility", setup.defaultVisibility);
+  info("Auth mode", setup.authMode);
 }
 
 export async function runLogin(): Promise<void> {
@@ -137,7 +187,10 @@ export async function runInit(repoNameArg?: string, visibilityArg?: string): Pro
   ensureGitAvailable();
   const config = loadConfig();
   const repoName = sanitizeRepoName(repoNameArg || getRepoNameFromFolder());
-  const visibility: Visibility = visibilityArg === "public" ? "public" : config.defaultVisibility;
+  const visibility: Visibility =
+    visibilityArg === "public" || visibilityArg === "private"
+      ? visibilityArg
+      : await askRepoVisibility();
 
   title("Create and Push Repo");
   section("Preparing project");
@@ -162,7 +215,7 @@ export async function runInit(repoNameArg?: string, visibilityArg?: string): Pro
     pushBranch(getCurrentBranch());
   }
 
-  celebrate("Repository created and pushed successfully.", repo.htmlUrl);
+  celebrate("init", "Repository created and pushed successfully.", repo.htmlUrl);
   list([
     { label: "Owner", value: repo.owner },
     { label: "Repository", value: repo.name },
@@ -192,12 +245,30 @@ export async function runBranchPush(branchName: string): Promise<void> {
   }
 
   const summary = getStatusSummary();
-  celebrate(`Branch ${branchName} is ready.`, summary.remoteUrl ?? undefined);
+  celebrate("branch", `Branch ${branchName} is ready.`, summary.remoteUrl ?? undefined);
   list([
     { label: "Changed files", value: String(summary.totalChangedFiles) },
     { label: "Staged", value: String(summary.staged) },
     { label: "Unstaged", value: String(summary.unstaged) },
     { label: "Untracked", value: String(summary.untracked) }
+  ]);
+
+  section("Merge options");
+  note("Ready to merge with the main branch or another branch.");
+
+  const mergePreference = await askMergePreference();
+  if (mergePreference === "skip") {
+    note(`Skipping merge. You are still on branch ${getCurrentBranch()}.`);
+    return;
+  }
+
+  const targetBranch = mergePreference === "main" ? "main" : await askTargetBranch();
+  note(`Merging ${branchName} into ${targetBranch}.`);
+  mergeIntoTarget(branchName, targetBranch);
+  celebrate("merge", `Merged ${branchName} into ${targetBranch} and synced ${targetBranch}.`);
+  list([
+    { label: "Current branch", value: getCurrentBranch() },
+    { label: "Target branch", value: targetBranch }
   ]);
 }
 
@@ -233,6 +304,8 @@ export async function runVerify(): Promise<void> {
     warn("You still have local changes. Review them before merging if needed.");
   }
 
+  celebrate("verify", `Verification finished for ${summary.branch}.`);
+
   console.log("\n   .-\"\"-.");
   console.log("  / .--. \\");
   console.log(" / /    \\ \\");
@@ -266,7 +339,7 @@ export async function runVisibility(visibilityArg: string): Promise<void> {
   const visibility: Visibility = visibilityArg === "public" ? "public" : "private";
   title("Update Visibility");
   const repo = await updateRepositoryVisibility(config, parsed.owner, parsed.repo, visibility);
-  celebrate(`Repository visibility switched to ${repo.private ? "private" : "public"}.`, repo.htmlUrl);
+  celebrate("visibility", `Repository visibility switched to ${repo.private ? "private" : "public"}.`, repo.htmlUrl);
 }
 
 export async function runMerge(sourceBranch: string, targetBranch = "main"): Promise<void> {
@@ -282,5 +355,5 @@ export async function runMerge(sourceBranch: string, targetBranch = "main"): Pro
   info("Source", sourceBranch);
   info("Target", targetBranch);
   mergeIntoTarget(sourceBranch, targetBranch);
-  celebrate(`Merged ${sourceBranch} into ${targetBranch} and pushed it.`);
+  celebrate("merge", `Merged ${sourceBranch} into ${targetBranch} and pushed it.`);
 }

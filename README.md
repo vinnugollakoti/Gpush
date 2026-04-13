@@ -49,20 +49,11 @@ This flow:
 - Starts GitHub Device Flow
 - Opens the browser to GitHub's device login page
 - Waits for the user to approve access
-- Stores the returned token and your default visibility in `~/.gpush/config.json`
+- Stores the returned token in `~/.gpush/config.json`
 
-## GitHub OAuth App requirement
+You can also choose token-paste mode during setup if you do not want browser auth.
 
-GitHub Device Flow requires an OAuth app `client_id`.
-
-Set it before running setup:
-
-```bash
-export GPUSH_GITHUB_CLIENT_ID=your_github_oauth_app_client_id
-gpush setup
-```
-
-If the env var is not set, `gpush setup` will prompt for the client ID once.
+The package already includes the GitHub OAuth app client ID for browser login, so end users do not need to enter it manually.
 
 ## 2. Create and push a repository from the current folder
 
@@ -75,6 +66,8 @@ Optional:
 ```bash
 gpush init my-repo-name public
 ```
+
+If visibility is not passed, `gpush` asks for it during repo creation with a short prompt.
 
 This command:
 

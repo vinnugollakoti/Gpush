@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GPushConfig, Visibility } from "./types.js";
+import { GPushConfig } from "./types.js";
 
 const configDir = path.join(os.homedir(), ".gpush");
 const configFile = path.join(configDir, "config.json");
+const DEFAULT_GITHUB_CLIENT_ID = "Ov23liZzARlqrCrpyOsZ";
 
 export function getConfigPath(): string {
   return configFile;
@@ -26,7 +27,7 @@ export function loadConfig(): GPushConfig {
     username: parsed.username,
     token: parsed.token,
     defaultVisibility: parsed.defaultVisibility === "public" ? "public" : "private",
-    clientId: parsed.clientId
+    clientId: parsed.clientId || DEFAULT_GITHUB_CLIENT_ID
   };
 }
 
@@ -36,11 +37,10 @@ export function saveConfig(config: GPushConfig): void {
 }
 
 export function resolveClientId(existingConfig?: Partial<GPushConfig>): string | null {
-  return process.env.GPUSH_GITHUB_CLIENT_ID?.trim() || existingConfig?.clientId?.trim() || null;
+  return process.env.GPUSH_GITHUB_CLIENT_ID?.trim() || existingConfig?.clientId?.trim() || DEFAULT_GITHUB_CLIENT_ID;
 }
 
 export async function interactiveSetup(existingConfig?: Partial<GPushConfig>): Promise<{
-  defaultVisibility: Visibility;
   authMode: "browser" | "token";
   clientId: string | null;
   token: string | null;
@@ -51,26 +51,14 @@ export async function interactiveSetup(existingConfig?: Partial<GPushConfig>): P
     output: process.stdout
   });
 
-  const existingVisibility = existingConfig?.defaultVisibility === "public" ? "public" : "private";
-  const visibilityRaw = (
-    await rl.question(`Default visibility (private/public) [${existingVisibility}]: `)
-  )
-    .trim()
-    .toLowerCase();
   const authChoiceRaw = (
-    await rl.question("Connect with browser or paste token? [browser/token, default: token]: ")
+    await rl.question("Connect with browser or paste token? [b/t, default: b]: ")
   )
     .trim()
     .toLowerCase();
-  const authMode: "browser" | "token" = authChoiceRaw === "browser" ? "browser" : "token";
+  const authMode: "browser" | "token" = authChoiceRaw === "t" || authChoiceRaw === "token" ? "token" : "browser";
   let clientId = resolveClientId(existingConfig);
   let token: string | null = null;
-
-  if (authMode === "browser" && !clientId) {
-    clientId = (
-      await rl.question("GitHub OAuth app client ID (or set GPUSH_GITHUB_CLIENT_ID): ")
-    ).trim();
-  }
 
   if (authMode === "token") {
     token = (await rl.question("Paste GitHub access token: ")).trim();
@@ -78,14 +66,9 @@ export async function interactiveSetup(existingConfig?: Partial<GPushConfig>): P
 
   rl.close();
 
-  if (authMode === "browser" && !clientId) {
-    throw new Error("Browser login needs a GitHub OAuth app client ID. Set GPUSH_GITHUB_CLIENT_ID or choose token mode.");
-  }
-
   if (authMode === "token" && !token) {
     throw new Error("A GitHub access token is required for token mode.");
   }
 
-  const defaultVisibility: Visibility = visibilityRaw === "public" ? "public" : "private";
-  return { defaultVisibility, authMode, clientId, token };
+  return { authMode, clientId, token };
 }
