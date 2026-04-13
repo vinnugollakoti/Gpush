@@ -1,4 +1,4 @@
-# gpush CLI
+# gpushx
 
 `gpush` is a small CLI package for people who want a quicker GitHub workflow from the terminal:
 

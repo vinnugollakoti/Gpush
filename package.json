@@ -4,7 +4,8 @@
   "description": "A friendly CLI to create GitHub repositories, push branches, verify changes, and manage repo visibility.",
   "type": "module",
   "bin": {
-    "gpush": "./dist/cli.js"
+    "gpush": "./dist/cli.js",
+    "gpushx": "./dist/cli.js"
   },
   "files": [
     "dist",
