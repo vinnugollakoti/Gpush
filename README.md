@@ -5,7 +5,7 @@
 - List all commands with `gpush -list`
 - Sign in once with `gpush setup` or `gpush login`
 - Create a repository from the current folder with `gpush init`
-- Push code changes by branch name with `gpush <branch-name>`
+- Push code changes by branch name with `gpush create <branch-name>`
 - Merge a branch into `main` with `gpush merge <branch>`
 - Verify branch and file-change details with `gpush verify`
 - Switch GitHub visibility with `gpush visibility public|private`

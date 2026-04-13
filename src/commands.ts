@@ -1,5 +1,5 @@
 import { interactiveSetup, loadConfig, saveConfig, resolveClientId } from "./config.js";
-import { createRepository, getAuthenticatedUser, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
+import { createRepository, getAuthenticatedUser, getRepository, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
 import {
   checkoutBranch,
   commitAll,
@@ -13,9 +13,10 @@ import {
   mergeIntoTarget,
   parseGitHubRemote,
   pushBranch,
+  runGit,
   setOrigin
 } from "./git.js";
-import { celebrate, celebrateSetup, info, list, note, section, success, title, warn } from "./ui.js";
+import { celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
@@ -339,7 +340,47 @@ export async function runVisibility(visibilityArg: string): Promise<void> {
   const visibility: Visibility = visibilityArg === "public" ? "public" : "private";
   title("Update Visibility");
   const repo = await updateRepositoryVisibility(config, parsed.owner, parsed.repo, visibility);
-  celebrate("visibility", `Repository visibility switched to ${repo.private ? "private" : "public"}.`, repo.htmlUrl);
+  showVisibilitySymbol(repo.private ? "private" : "public");
+  celebrate("visibility", `Repository visibility switched to ${repo.private ? "private" : "public"}.`, repo.htmlUrl, {
+    showArt: false
+  });
+  list([
+    { label: "Owner", value: repo.owner },
+    { label: "Repository", value: repo.name },
+    { label: "Visibility", value: repo.private ? "private" : "public" }
+  ]);
+}
+
+export async function runAccess(): Promise<void> {
+  ensureGitAvailable();
+  const config = loadConfig();
+
+  if (!isGitRepo()) {
+    throw new Error(`This folder is not a git repository.`);
+  }
+
+  const remote = getStatusSummary().remoteUrl;
+  if (!remote) {
+    throw new Error(`Origin remote is not configured.`);
+  }
+
+  const parsed = parseGitHubRemote(remote);
+  if (!parsed) {
+    throw new Error(`Origin remote is not a GitHub URL: ${remote}`);
+  }
+
+  title("Repo Access");
+  const repo = await getRepository(config, parsed.owner, parsed.repo);
+  showVisibilitySymbol(repo.private ? "private" : "public");
+  celebrate("visibility", `Repository is currently ${repo.private ? "private" : "public"}.`, repo.htmlUrl, {
+    showArt: false
+  });
+  list([
+    { label: "Owner", value: repo.owner },
+    { label: "Repository", value: repo.name },
+    { label: "Visibility", value: repo.private ? "private" : "public" },
+    { label: "Default branch", value: repo.defaultBranch ?? "main" }
+  ]);
 }
 
 export async function runMerge(sourceBranch: string, targetBranch = "main"): Promise<void> {
@@ -356,4 +397,25 @@ export async function runMerge(sourceBranch: string, targetBranch = "main"): Pro
   info("Target", targetBranch);
   mergeIntoTarget(sourceBranch, targetBranch);
   celebrate("merge", `Merged ${sourceBranch} into ${targetBranch} and pushed it.`);
+}
+
+export async function runGitPassthrough(command: "add" | "commit" | "pull", args: string[]): Promise<void> {
+  ensureGitAvailable();
+
+  if (!isGitRepo()) {
+    throw new Error(`This folder is not a git repository.`);
+  }
+
+  title(`Git ${command}`);
+  section("Forwarding to git");
+  info("Command", `git ${command} ${args.join(" ")}`.trim());
+
+  const result = runGit([command, ...args], process.cwd(), true);
+  if (result.status !== 0) {
+    throw new Error(result.stderr || result.stdout || `git ${command} failed.`);
+  }
+
+  const output = result.stdout || "Command completed successfully.";
+  celebrate("branch", `git ${command} completed successfully.`);
+  note(output);
 }

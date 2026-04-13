@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runBranchPush, runInit, runLogin, runMerge, runSetup, runVerify, runVisibility } from "./commands.js";
+import { runAccess, runBranchPush, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runVerify, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 async function main() {
     const [, , command, ...rest] = process.argv;
@@ -24,12 +24,16 @@ async function main() {
             await runVerify();
             return;
         }
-        if (command === "visibility") {
+        if (command === "switch" || command === "visibility") {
             const visibility = rest[0];
             if (!visibility || !["public", "private"].includes(visibility)) {
-                throw new Error(`Usage: gpush visibility <public|private>`);
+                throw new Error(`Usage: gpush switch <public|private>`);
             }
             await runVisibility(visibility);
+            return;
+        }
+        if (command === "access") {
+            await runAccess();
             return;
         }
         if (command === "merge") {
@@ -41,7 +45,19 @@ async function main() {
             await runMerge(sourceBranch, targetBranch);
             return;
         }
-        await runBranchPush(command);
+        if (command === "create") {
+            const branchName = rest[0];
+            if (!branchName) {
+                throw new Error(`Usage: gpush create <branch-name>`);
+            }
+            await runBranchPush(branchName);
+            return;
+        }
+        if (command === "add" || command === "commit" || command === "pull") {
+            await runGitPassthrough(command, rest);
+            return;
+        }
+        throw new Error(`Unknown command: ${command}. Use "gpush -list" to see available commands.`);
     }
     catch (caught) {
         const message = caught instanceof Error ? caught.message : String(caught);
