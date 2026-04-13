@@ -1,0 +1,30 @@
+{
+  "name": "gpush-cli",
+  "version": "0.1.0",
+  "description": "A friendly CLI to create GitHub repositories, push branches, verify changes, and manage repo visibility.",
+  "type": "module",
+  "bin": {
+    "gpush": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/cli.ts",
+    "check": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "cli",
+    "git",
+    "github",
+    "automation",
+    "developer-tools"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

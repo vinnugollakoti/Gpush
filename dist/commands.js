@@ -1,0 +1,235 @@
+import { interactiveSetup, loadConfig, saveConfig } from "./config.js";
+import { createRepository, getAuthenticatedUser, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
+import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, setOrigin } from "./git.js";
+import { celebrate, celebrateSetup, info, list, note, section, success, title, warn } from "./ui.js";
+import { spawn } from "node:child_process";
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function openUrl(url) {
+    const platform = process.platform;
+    const command = platform === "darwin"
+        ? { cmd: "open", args: [url] }
+        : platform === "win32"
+            ? { cmd: "cmd", args: ["/c", "start", "", url] }
+            : { cmd: "xdg-open", args: [url] };
+    const child = spawn(command.cmd, command.args, {
+        detached: true,
+        stdio: "ignore"
+    });
+    child.on("error", () => { });
+    child.unref();
+}
+function sanitizeRepoName(value) {
+    return value
+        .trim()
+        .replace(/\s+/g, "-")
+        .replace(/[^a-zA-Z0-9._-]/g, "-")
+        .replace(/-+/g, "-");
+}
+export async function runSetup() {
+    title("gpush setup");
+    let existingConfig;
+    try {
+        existingConfig = loadConfig();
+    }
+    catch {
+        existingConfig = undefined;
+    }
+    const setup = await interactiveSetup(existingConfig);
+    let token;
+    if (setup.authMode === "browser") {
+        const device = await requestDeviceCode(setup.clientId, "repo");
+        section("Browser login");
+        info("Verification URL", device.verification_uri);
+        info("User code", device.user_code);
+        note("Opening GitHub in your browser. Approve access there, then gpush will continue automatically.");
+        openUrl(device.verification_uri);
+        const startedAt = Date.now();
+        let intervalMs = device.interval * 1000;
+        let browserToken = null;
+        while (Date.now() - startedAt < device.expires_in * 1000) {
+            await sleep(intervalMs);
+            try {
+                const access = await pollDeviceAccessToken(setup.clientId, device.device_code);
+                browserToken = access.access_token;
+                break;
+            }
+            catch (error) {
+                const oauthError = typeof error === "object" && error !== null ? error.oauthError : undefined;
+                if (oauthError === "authorization_pending") {
+                    continue;
+                }
+                if (oauthError === "slow_down") {
+                    intervalMs += 5000;
+                    continue;
+                }
+                if (oauthError === "expired_token") {
+                    throw new Error("GitHub device login expired. Run \"gpush setup\" again.");
+                }
+                if (oauthError === "access_denied") {
+                    throw new Error("GitHub login was denied in the browser.");
+                }
+                throw error;
+            }
+        }
+        if (!browserToken) {
+            throw new Error("GitHub login timed out. Run \"gpush setup\" again.");
+        }
+        token = browserToken;
+    }
+    else {
+        section("Token login");
+        note("Using the token you pasted to connect this GitHub account to gpush.");
+        token = setup.token;
+    }
+    const me = await getAuthenticatedUser({
+        username: existingConfig?.username ?? "",
+        token,
+        defaultVisibility: setup.defaultVisibility,
+        clientId: setup.clientId ?? undefined
+    });
+    saveConfig({
+        username: me.login,
+        token,
+        defaultVisibility: setup.defaultVisibility,
+        clientId: setup.clientId ?? undefined
+    });
+    celebrateSetup(me.login, setup.defaultVisibility);
+    success(`Signed in successfully as ${me.login}.`);
+    info("Config file", "~/.gpush/config.json");
+    info("Default visibility", setup.defaultVisibility);
+}
+export async function runLogin() {
+    await runSetup();
+}
+export async function runInit(repoNameArg, visibilityArg) {
+    ensureGitAvailable();
+    const config = loadConfig();
+    const repoName = sanitizeRepoName(repoNameArg || getRepoNameFromFolder());
+    const visibility = visibilityArg === "public" ? "public" : config.defaultVisibility;
+    title("Create and Push Repo");
+    section("Preparing project");
+    initRepository();
+    info("Local folder", process.cwd());
+    info("Repo name", repoName);
+    info("Visibility", visibility);
+    const repo = await createRepository(config, repoName, visibility, `Created with gpush from ${process.cwd()}`);
+    section("Wiring git");
+    setOrigin(repo.cloneUrl);
+    const committed = commitAll(`chore: initial commit via gpush`);
+    if (!committed && !getStatusSummary().hasCommits) {
+        note("No files were detected for the first commit, so gpush created an empty initial commit.");
+        commitEmpty(`chore: initial empty commit via gpush`);
+    }
+    else if (!committed) {
+        warn("There were no new file changes to commit. The repo was still created and origin was configured.");
+    }
+    if (committed || getStatusSummary().hasCommits) {
+        pushBranch(getCurrentBranch());
+    }
+    celebrate("Repository created and pushed successfully.", repo.htmlUrl);
+    list([
+        { label: "Owner", value: repo.owner },
+        { label: "Repository", value: repo.name },
+        { label: "Branch", value: getCurrentBranch() },
+        { label: "Visibility", value: repo.private ? "private" : "public" }
+    ]);
+}
+export async function runBranchPush(branchName) {
+    ensureGitAvailable();
+    loadConfig();
+    if (!isGitRepo()) {
+        throw new Error(`This folder is not a git repository yet. Run "gpush init" first.`);
+    }
+    title("Branch Push");
+    section("Preparing branch");
+    checkoutBranch(branchName);
+    info("Branch", branchName);
+    const committed = commitAll(`chore: update ${branchName} via gpush`);
+    if (!committed) {
+        warn("No file changes found. Branch switched, but nothing new was committed.");
+    }
+    else {
+        pushBranch(branchName);
+    }
+    const summary = getStatusSummary();
+    celebrate(`Branch ${branchName} is ready.`, summary.remoteUrl ?? undefined);
+    list([
+        { label: "Changed files", value: String(summary.totalChangedFiles) },
+        { label: "Staged", value: String(summary.staged) },
+        { label: "Unstaged", value: String(summary.unstaged) },
+        { label: "Untracked", value: String(summary.untracked) }
+    ]);
+}
+export async function runVerify() {
+    ensureGitAvailable();
+    if (!isGitRepo()) {
+        throw new Error(`This folder is not a git repository.`);
+    }
+    const summary = getStatusSummary();
+    title("Repo Verify");
+    section("Working tree");
+    list([
+        { label: "Current branch", value: summary.branch },
+        { label: "Changed files", value: String(summary.totalChangedFiles) },
+        { label: "Staged", value: String(summary.staged) },
+        { label: "Unstaged", value: String(summary.unstaged) },
+        { label: "Untracked", value: String(summary.untracked) }
+    ]);
+    section("Remote health");
+    list([
+        { label: "Remote", value: summary.remoteName ?? "not configured" },
+        { label: "Origin URL", value: summary.remoteUrl ?? "not configured" },
+        { label: "Ahead", value: summary.ahead === null ? "unknown" : String(summary.ahead) },
+        { label: "Behind", value: summary.behind === null ? "unknown" : String(summary.behind) }
+    ]);
+    if (summary.totalChangedFiles === 0) {
+        success("Everything looks clean. Tiny happy repo face activated.");
+    }
+    else {
+        warn("You still have local changes. Review them before merging if needed.");
+    }
+    console.log("\n   .-\"\"-.");
+    console.log("  / .--. \\");
+    console.log(" / /    \\ \\");
+    console.log(" | |    | |   repo-check buddy");
+    console.log(" | |.-\"\"-.|");
+    console.log("///`.::::.`\\\\\\");
+    console.log("||| ::/  \\:: ;");
+    console.log("||| ::\\__/:: ;");
+    console.log(" \\\\\\ '::::' /");
+    console.log("  `=':-..-'`");
+}
+export async function runVisibility(visibilityArg) {
+    ensureGitAvailable();
+    const config = loadConfig();
+    if (!isGitRepo()) {
+        throw new Error(`This folder is not a git repository.`);
+    }
+    const remote = getStatusSummary().remoteUrl;
+    if (!remote) {
+        throw new Error(`Origin remote is not configured.`);
+    }
+    const parsed = parseGitHubRemote(remote);
+    if (!parsed) {
+        throw new Error(`Origin remote is not a GitHub URL: ${remote}`);
+    }
+    const visibility = visibilityArg === "public" ? "public" : "private";
+    title("Update Visibility");
+    const repo = await updateRepositoryVisibility(config, parsed.owner, parsed.repo, visibility);
+    celebrate(`Repository visibility switched to ${repo.private ? "private" : "public"}.`, repo.htmlUrl);
+}
+export async function runMerge(sourceBranch, targetBranch = "main") {
+    ensureGitAvailable();
+    loadConfig();
+    if (!isGitRepo()) {
+        throw new Error(`This folder is not a git repository.`);
+    }
+    title("Merge Branch");
+    note("This will merge your source branch into the target branch locally and push the target branch.");
+    info("Source", sourceBranch);
+    info("Target", targetBranch);
+    mergeIntoTarget(sourceBranch, targetBranch);
+    celebrate(`Merged ${sourceBranch} into ${targetBranch} and pushed it.`);
+}
