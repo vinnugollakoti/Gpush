@@ -25,6 +25,10 @@ function run(command: string, args: string[], cwd = process.cwd(), allowFailure 
   return { stdout, stderr, status };
 }
 
+export function runGit(args: string[], cwd = process.cwd(), allowFailure = false): RunResult {
+  return run("git", args, cwd, allowFailure);
+}
+
 export function ensureGitAvailable(): void {
   run("git", ["--version"]);
 }

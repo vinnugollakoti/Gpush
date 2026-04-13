@@ -96,6 +96,12 @@ function panel(items: string[], tone = cyan): void {
   }
 }
 
+function catMascot(): void {
+  console.log(colorize(magenta, "      /\\_/\\\\"));
+  console.log(colorize(magenta, "     ( o.o )"));
+  console.log(colorize(magenta, "      > ^ <"));
+}
+
 export function title(text: string): void {
   console.log("");
   console.log(line());
@@ -137,6 +143,8 @@ export function list(items: Array<{ label: string; value: string }>): void {
 
 export function celebrate(variant: CelebrateVariant, titleText: string, repoUrl?: string): void {
   console.log("");
+  catMascot();
+  console.log("");
   for (const line of artByVariant[variant]) {
     console.log(colorize(magenta, line));
   }
@@ -151,6 +159,8 @@ export function celebrate(variant: CelebrateVariant, titleText: string, repoUrl?
 
 export function celebrateSetup(username: string, visibility: string): void {
   console.log("");
+  catMascot();
+  console.log("");
   for (const line of artByVariant.setup) {
     console.log(colorize(cyan, line));
   }
@@ -164,6 +174,30 @@ export function celebrateSetup(username: string, visibility: string): void {
   );
 }
 
+export function showVisibilitySymbol(visibility: "public" | "private"): void {
+  console.log("");
+  catMascot();
+  console.log("");
+  if (visibility === "private") {
+    console.log(colorize(magenta, "        .-\"\"\"\"-."));
+    console.log(colorize(magenta, "       /  .--.  \\\\"));
+    console.log(colorize(magenta, "      |  (o  o)  |"));
+    console.log(colorize(magenta, "      |   '--'   |"));
+    console.log(colorize(magenta, "       \\\\  ====  /"));
+    console.log(colorize(magenta, "        '------'"));
+    console.log(colorize(cyan, "         incognito mode"));
+    return;
+  }
+
+  console.log(colorize(magenta, "          .-========-."));
+  console.log(colorize(magenta, "       .-'    __      '-."));
+  console.log(colorize(magenta, "      /     .'  '.       \\\\"));
+  console.log(colorize(magenta, "     |     /  oo  \\\\      |"));
+  console.log(colorize(magenta, "      \\\\    '. __.'     //"));
+  console.log(colorize(magenta, "       '-.__________.-'"));
+  console.log(colorize(cyan, "            eye open"));
+}
+
 export function printHelp(): void {
   title("gpush CLI");
   console.log("A tiny GitHub helper for repo creation, branch pushes, merges, and repo verification.");
@@ -174,13 +208,21 @@ export function printHelp(): void {
   console.log("  gpush login                          Connect GitHub with browser login or pasted token");
   console.log("  gpush init [repo-name]               Create a GitHub repo from the current folder and push it");
   console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
-  console.log("  gpush visibility <public|private>    Toggle repo visibility on GitHub");
+  console.log("  gpush switch <public|private>        Toggle repo visibility on GitHub");
+  console.log("  gpush access                         Show current repo visibility");
   console.log("  gpush merge <branch> <target_branch> Merge a branch into target branch and push");
+  console.log("  gpush add <args...>                  Run git add through gpush");
+  console.log("  gpush commit <args...>               Run git commit through gpush");
+  console.log("  gpush pull <args...>                 Run git pull through gpush");
   console.log("  gpush <branch-name>                  Create or switch branch, commit all changes, and push");
   section("Examples");
   console.log("  gpush setup");
   console.log("  gpush init");
   console.log("  gpush feature/login-screen");
   console.log("  gpush merge feature/login-screen main");
-  console.log("  gpush visibility public");
+  console.log("  gpush switch public");
+  console.log("  gpush access");
+  console.log("  gpush add .");
+  console.log('  gpush commit -m "feat: update cli"');
+  console.log("  gpush pull origin main");
 }
