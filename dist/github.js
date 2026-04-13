@@ -89,3 +89,14 @@ export async function updateRepositoryVisibility(config, owner, repo, visibility
         defaultBranch: updated.default_branch
     };
 }
+export async function getRepository(config, owner, repo) {
+    const details = await githubRequest(config, `/repos/${owner}/${repo}`);
+    return {
+        owner: details.owner.login,
+        name: details.name,
+        htmlUrl: details.html_url,
+        cloneUrl: details.clone_url,
+        private: details.private,
+        defaultBranch: details.default_branch
+    };
+}

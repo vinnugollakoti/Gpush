@@ -12,54 +12,46 @@ type CelebrateVariant = "setup" | "init" | "branch" | "merge" | "visibility" | "
 
 const artByVariant: Record<CelebrateVariant, string[]> = {
   setup: [
-    "      .----------------------------.",
-    "     /  gpush setup complete ✨     /|",
-    "    /_____________________________/ |",
-    "    |  auth tunnel: connected     | |",
-    "    |  github handshake: ready    | /",
-    "    '-----------------------------'"
+    "        .----------------------.",
+    "       /   github connected    /|",
+    "      /_______________________/ |",
+    "      |   oauth ready         | |",
+    "      |   cli unlocked        | /",
+    "      '-----------------------'"
   ],
   init: [
-    "        _______________________",
-    "       / ____/  _/_  __/  _/ /",
-    "      / / __ / /  / /  / // / ",
-    "     / /_/ // /  / / _/ // /___",
-    "     \\____/___/ /_/ /___/_____/",
-    "          repo launch sequence"
+    "         ____________________",
+    "        / ____/ __ \\/ __  / /",
+    "       / / __/ /_/ / /_/ / / ",
+    "      / /_/ / ____/ _, _/ /__",
+    "      \\____/_/   /_/ |_/____/",
   ],
   branch: [
-    "          __",
-    "      _.-\"  \"-._",
-    "    .'  .--.    '.",
-    "   /   /_.._\\     \\",
-    "   |  |  /\\  |    |",
-    "    \\  '--'  /   /",
-    "     '._.__.'_.-'",
-    "        branch rocket"
+    "            /^\\",
+    "           /___\\",
+    "          /_____\\",
+    "         /       \\",
+    "        /  BRANCH \\",
+    "       /___________\\",
+    "           | |",
+    "           | |"
   ],
   merge: [
-    "        __   __",
-    "       / /  / /",
-    "  ____/ /__/ /___",
-    " / __  / _  / __ \\",
-    "/ /_/ /  __/ /_/ /",
-    "\\__,_/\\___/\\____/",
-    "      streams combined"
+    "       \\        /",
+    "        \\  /\\  /",
+    "         \\/  \\/",
+    "         / /\\ \\",
+    "        /_/  \\_\\",
+    "      branches joined"
   ],
-  visibility: [
-    "      .-----------.",
-    "     /  public ?   \\",
-    "    /   private ?   \\",
-    "    \\   switched    /",
-    "     '\\___________/'",
-    "        privacy dial"
-  ],
+  visibility: [],
   verify: [
-    "       __   ___",
-    "      / /  / _ \\",
-    "     / /__/ , _/",
-    "    /____/_/|_|",
-    "      repo scanner"
+    "         _____________",
+    "        /  _______   /|",
+    "       /  / ____ /  / |",
+    "      /__/ /___//__/  |",
+    "      |  status scan | |",
+    "      |______________|/"
   ]
 };
 
@@ -94,12 +86,6 @@ function panel(items: string[], tone = cyan): void {
   if (tone !== cyan) {
     console.log(colorize(tone, ""));
   }
-}
-
-function catMascot(): void {
-  console.log(colorize(magenta, "      /\\_/\\\\"));
-  console.log(colorize(magenta, "     ( o.o )"));
-  console.log(colorize(magenta, "      > ^ <"));
 }
 
 export function title(text: string): void {
@@ -141,12 +127,20 @@ export function list(items: Array<{ label: string; value: string }>): void {
   );
 }
 
-export function celebrate(variant: CelebrateVariant, titleText: string, repoUrl?: string): void {
+export function celebrate(
+  variant: CelebrateVariant,
+  titleText: string,
+  repoUrl?: string,
+  options?: { showArt?: boolean }
+): void {
   console.log("");
-  catMascot();
-  console.log("");
-  for (const line of artByVariant[variant]) {
-    console.log(colorize(magenta, line));
+  if (options?.showArt !== false) {
+    for (const line of artByVariant[variant]) {
+      console.log(colorize(magenta, line));
+    }
+    if (artByVariant[variant].length > 0) {
+      console.log("");
+    }
   }
   panel(
     [
@@ -159,11 +153,10 @@ export function celebrate(variant: CelebrateVariant, titleText: string, repoUrl?
 
 export function celebrateSetup(username: string, visibility: string): void {
   console.log("");
-  catMascot();
-  console.log("");
   for (const line of artByVariant.setup) {
     console.log(colorize(cyan, line));
   }
+  console.log("");
   panel(
     [
       colorize(green + bold, "Your gpush workspace is ready."),
@@ -176,26 +169,37 @@ export function celebrateSetup(username: string, visibility: string): void {
 
 export function showVisibilitySymbol(visibility: "public" | "private"): void {
   console.log("");
-  catMascot();
-  console.log("");
+
   if (visibility === "private") {
-    console.log(colorize(magenta, "        .-\"\"\"\"-."));
-    console.log(colorize(magenta, "       /  .--.  \\\\"));
-    console.log(colorize(magenta, "      |  (o  o)  |"));
-    console.log(colorize(magenta, "      |   '--'   |"));
-    console.log(colorize(magenta, "       \\\\  ====  /"));
-    console.log(colorize(magenta, "        '------'"));
-    console.log(colorize(cyan, "         incognito mode"));
+    // 🔒 Locked (perfectly centered & symmetric)
+    console.log(colorize(magenta, "        .--------."));
+    console.log(colorize(magenta, "       / .------. \\"));
+    console.log(colorize(magenta, "      / /        \\ \\"));
+    console.log(colorize(magenta, "     | |          | |"));
+    console.log(colorize(magenta, "     | |          | |"));
+    console.log(colorize(magenta, "     |  \\        /  |"));
+    console.log(colorize(magenta, "      \\  '------'  /"));
+    console.log(colorize(magenta, "      |   .----.   |"));
+    console.log(colorize(magenta, "      |  | () |    |"));
+    console.log(colorize(magenta, "      |   '----'   |"));
+    console.log(colorize(magenta, "      |            |"));
+    console.log(colorize(magenta, "      '------------'"));
     return;
   }
 
-  console.log(colorize(magenta, "          .-========-."));
-  console.log(colorize(magenta, "       .-'    __      '-."));
-  console.log(colorize(magenta, "      /     .'  '.       \\\\"));
-  console.log(colorize(magenta, "     |     /  oo  \\\\      |"));
-  console.log(colorize(magenta, "      \\\\    '. __.'     //"));
-  console.log(colorize(magenta, "       '-.__________.-'"));
-  console.log(colorize(cyan, "            eye open"));
+  console.log(colorize(magenta, "        .--------."));
+  console.log(colorize(magenta, "       / .------. /"));
+  console.log(colorize(magenta, "      / /        "));
+  console.log(colorize(magenta, "     | |         "));
+  console.log(colorize(magenta, "     | |         "));
+  console.log(colorize(magenta, "     |  '----------. "));
+  console.log(colorize(magenta, "      \\           \\"));
+  console.log(colorize(magenta, "      .------------."));
+  console.log(colorize(magenta, "      |   .----.   |"));
+  console.log(colorize(magenta, "      |  | () |    |"));
+  console.log(colorize(magenta, "      |   '----'   |"));
+  console.log(colorize(magenta, "      |            |"));
+  console.log(colorize(magenta, "      '------------'"));
 }
 
 export function printHelp(): void {
@@ -214,11 +218,11 @@ export function printHelp(): void {
   console.log("  gpush add <args...>                  Run git add through gpush");
   console.log("  gpush commit <args...>               Run git commit through gpush");
   console.log("  gpush pull <args...>                 Run git pull through gpush");
-  console.log("  gpush <branch-name>                  Create or switch branch, commit all changes, and push");
+  console.log("  gpush create <branch-name>           Create or switch branch, commit all changes, and push");
   section("Examples");
   console.log("  gpush setup");
   console.log("  gpush init");
-  console.log("  gpush feature/login-screen");
+  console.log("  gpush create feature/login-screen");
   console.log("  gpush merge feature/login-screen main");
   console.log("  gpush switch public");
   console.log("  gpush access");

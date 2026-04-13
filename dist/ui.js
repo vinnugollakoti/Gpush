@@ -9,54 +9,46 @@ const blue = "\x1b[34m";
 const gray = "\x1b[90m";
 const artByVariant = {
     setup: [
-        "      .----------------------------.",
-        "     /  gpush setup complete ✨     /|",
-        "    /_____________________________/ |",
-        "    |  auth tunnel: connected     | |",
-        "    |  github handshake: ready    | /",
-        "    '-----------------------------'"
+        "        .----------------------.",
+        "       /   github connected    /|",
+        "      /_______________________/ |",
+        "      |   oauth ready         | |",
+        "      |   cli unlocked        | /",
+        "      '-----------------------'"
     ],
     init: [
-        "        _______________________",
-        "       / ____/  _/_  __/  _/ /",
-        "      / / __ / /  / /  / // / ",
-        "     / /_/ // /  / / _/ // /___",
-        "     \\____/___/ /_/ /___/_____/",
-        "          repo launch sequence"
+        "         ____________________",
+        "        / ____/ __ \\/ __  / /",
+        "       / / __/ /_/ / /_/ / / ",
+        "      / /_/ / ____/ _, _/ /__",
+        "      \\____/_/   /_/ |_/____/",
     ],
     branch: [
-        "          __",
-        "      _.-\"  \"-._",
-        "    .'  .--.    '.",
-        "   /   /_.._\\     \\",
-        "   |  |  /\\  |    |",
-        "    \\  '--'  /   /",
-        "     '._.__.'_.-'",
-        "        branch rocket"
+        "            /^\\",
+        "           /___\\",
+        "          /_____\\",
+        "         /       \\",
+        "        /  BRANCH \\",
+        "       /___________\\",
+        "           | |",
+        "           | |"
     ],
     merge: [
-        "        __   __",
-        "       / /  / /",
-        "  ____/ /__/ /___",
-        " / __  / _  / __ \\",
-        "/ /_/ /  __/ /_/ /",
-        "\\__,_/\\___/\\____/",
-        "      streams combined"
+        "       \\        /",
+        "        \\  /\\  /",
+        "         \\/  \\/",
+        "         / /\\ \\",
+        "        /_/  \\_\\",
+        "      branches joined"
     ],
-    visibility: [
-        "      .-----------.",
-        "     /  public ?   \\",
-        "    /   private ?   \\",
-        "    \\   switched    /",
-        "     '\\___________/'",
-        "        privacy dial"
-    ],
+    visibility: [],
     verify: [
-        "       __   ___",
-        "      / /  / _ \\",
-        "     / /__/ , _/",
-        "    /____/_/|_|",
-        "      repo scanner"
+        "         _____________",
+        "        /  _______   /|",
+        "       /  / ____ /  / |",
+        "      /__/ /___//__/  |",
+        "      |  status scan | |",
+        "      |______________|/"
     ]
 };
 function colorize(color, value) {
@@ -115,10 +107,15 @@ export function note(message) {
 export function list(items) {
     panel(items.map((item) => `${colorize(cyan, item.label.padEnd(14).toUpperCase())} ${colorize(gray, "•")} ${item.value}`));
 }
-export function celebrate(variant, titleText, repoUrl) {
+export function celebrate(variant, titleText, repoUrl, options) {
     console.log("");
-    for (const line of artByVariant[variant]) {
-        console.log(colorize(magenta, line));
+    if (options?.showArt !== false) {
+        for (const line of artByVariant[variant]) {
+            console.log(colorize(magenta, line));
+        }
+        if (artByVariant[variant].length > 0) {
+            console.log("");
+        }
     }
     panel([
         colorize(green + bold, titleText),
@@ -130,11 +127,44 @@ export function celebrateSetup(username, visibility) {
     for (const line of artByVariant.setup) {
         console.log(colorize(cyan, line));
     }
+    console.log("");
     panel([
         colorize(green + bold, "Your gpush workspace is ready."),
         `${colorize(cyan, "USER".padEnd(14))} ${colorize(gray, "•")} ${username}`,
         `${colorize(cyan, "VISIBILITY".padEnd(14))} ${colorize(gray, "•")} ${visibility}`
     ], green);
+}
+export function showVisibilitySymbol(visibility) {
+    console.log("");
+    if (visibility === "private") {
+        // 🔒 Locked (perfectly centered & symmetric)
+        console.log(colorize(magenta, "        .--------."));
+        console.log(colorize(magenta, "       / .------. \\"));
+        console.log(colorize(magenta, "      / /        \\ \\"));
+        console.log(colorize(magenta, "     | |          | |"));
+        console.log(colorize(magenta, "     | |          | |"));
+        console.log(colorize(magenta, "     |  \\        /  |"));
+        console.log(colorize(magenta, "      \\  '------'  /"));
+        console.log(colorize(magenta, "      |   .----.   |"));
+        console.log(colorize(magenta, "      |  | () |    |"));
+        console.log(colorize(magenta, "      |   '----'   |"));
+        console.log(colorize(magenta, "      |            |"));
+        console.log(colorize(magenta, "      '------------'"));
+        return;
+    }
+    console.log(colorize(magenta, "        .--------."));
+    console.log(colorize(magenta, "       / .------. /"));
+    console.log(colorize(magenta, "      / /        "));
+    console.log(colorize(magenta, "     | |         "));
+    console.log(colorize(magenta, "     | |         "));
+    console.log(colorize(magenta, "     |  '----------. "));
+    console.log(colorize(magenta, "      \\           \\"));
+    console.log(colorize(magenta, "      .------------."));
+    console.log(colorize(magenta, "      |   .----.   |"));
+    console.log(colorize(magenta, "      |  | () |    |"));
+    console.log(colorize(magenta, "      |   '----'   |"));
+    console.log(colorize(magenta, "      |            |"));
+    console.log(colorize(magenta, "      '------------'"));
 }
 export function printHelp() {
     title("gpush CLI");
@@ -146,13 +176,21 @@ export function printHelp() {
     console.log("  gpush login                          Connect GitHub with browser login or pasted token");
     console.log("  gpush init [repo-name]               Create a GitHub repo from the current folder and push it");
     console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
-    console.log("  gpush visibility <public|private>    Toggle repo visibility on GitHub");
+    console.log("  gpush switch <public|private>        Toggle repo visibility on GitHub");
+    console.log("  gpush access                         Show current repo visibility");
     console.log("  gpush merge <branch> <target_branch> Merge a branch into target branch and push");
-    console.log("  gpush <branch-name>                  Create or switch branch, commit all changes, and push");
+    console.log("  gpush add <args...>                  Run git add through gpush");
+    console.log("  gpush commit <args...>               Run git commit through gpush");
+    console.log("  gpush pull <args...>                 Run git pull through gpush");
+    console.log("  gpush create <branch-name>           Create or switch branch, commit all changes, and push");
     section("Examples");
     console.log("  gpush setup");
     console.log("  gpush init");
-    console.log("  gpush feature/login-screen");
+    console.log("  gpush create feature/login-screen");
     console.log("  gpush merge feature/login-screen main");
-    console.log("  gpush visibility public");
+    console.log("  gpush switch public");
+    console.log("  gpush access");
+    console.log("  gpush add .");
+    console.log('  gpush commit -m "feat: update cli"');
+    console.log("  gpush pull origin main");
 }
