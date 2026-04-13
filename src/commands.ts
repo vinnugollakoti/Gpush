@@ -16,7 +16,7 @@ import {
   runGit,
   setOrigin
 } from "./git.js";
-import { celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
+import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
@@ -97,6 +97,25 @@ function sanitizeRepoName(value: string): string {
     .replace(/\s+/g, "-")
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .replace(/-+/g, "-");
+}
+
+function formatChangeLine(line: string): string {
+  const status = line.slice(0, 2);
+  const file = line.slice(3);
+
+  if (status === "??") {
+    return `UNTRACKED   • ${file}`;
+  }
+
+  if (status[0] !== " " && status[1] !== " ") {
+    return `STAGED+MOD  • ${file}`;
+  }
+
+  if (status[0] !== " ") {
+    return `STAGED      • ${file}`;
+  }
+
+  return `UNSTAGED    • ${file}`;
 }
 
 export async function runSetup(): Promise<void> {
@@ -271,6 +290,87 @@ export async function runBranchPush(branchName: string): Promise<void> {
     { label: "Current branch", value: getCurrentBranch() },
     { label: "Target branch", value: targetBranch }
   ]);
+}
+
+export async function runStatus(): Promise<void> {
+  ensureGitAvailable();
+
+  if (!isGitRepo()) {
+    throw new Error(`This folder is not a git repository.`);
+  }
+
+  const summary = getStatusSummary();
+  const porcelain = runGit(["status", "--short"], process.cwd(), true).stdout;
+  const changes = porcelain ? porcelain.split("\n").filter(Boolean) : [];
+
+  title("Repo Status");
+  celebrate("status", `Working tree snapshot for ${summary.branch}.`);
+  list([
+    { label: "Current branch", value: summary.branch },
+    { label: "Changed files", value: String(summary.totalChangedFiles) },
+    { label: "Staged", value: String(summary.staged) },
+    { label: "Unstaged", value: String(summary.unstaged) },
+    { label: "Untracked", value: String(summary.untracked) },
+    { label: "Ahead", value: summary.ahead === null ? "unknown" : String(summary.ahead) },
+    { label: "Behind", value: summary.behind === null ? "unknown" : String(summary.behind) }
+  ]);
+
+  if (changes.length === 0) {
+    block("Everything is clean", ["No modified, staged, or untracked files were found."]);
+    return;
+  }
+
+  block(
+    "Changed files",
+    changes.map((line) => formatChangeLine(line))
+  );
+}
+
+export async function runBranchList(): Promise<void> {
+  ensureGitAvailable();
+
+  if (!isGitRepo()) {
+    throw new Error(`This folder is not a git repository.`);
+  }
+
+  const current = getCurrentBranch();
+  const locals = runGit(["branch", "--list"], process.cwd(), true).stdout;
+  const remotes = runGit(["branch", "-r"], process.cwd(), true).stdout;
+
+  const localBranches = locals
+    ? locals.split("\n").filter(Boolean).map((line) => line.trim())
+    : [];
+  const remoteBranches = remotes
+    ? remotes
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => line.trim())
+        .filter((line) => !line.includes("->"))
+    : [];
+
+  title("Branch Explorer");
+  celebrate("branches", `Branch view for ${current}.`);
+  list([
+    { label: "Current branch", value: current },
+    { label: "Local branches", value: String(localBranches.length) },
+    { label: "Remote branches", value: String(remoteBranches.length) }
+  ]);
+
+  block(
+    "Local branches",
+    localBranches.length > 0
+      ? localBranches.map((line) =>
+          line.startsWith("*") ? `ACTIVE      • ${line.slice(1).trim()}` : `LOCAL       • ${line}`
+        )
+      : ["No local branches found."]
+  );
+
+  block(
+    "Remote branches",
+    remoteBranches.length > 0
+      ? remoteBranches.map((line) => `REMOTE      • ${line}`)
+      : ["No remote branches found."]
+  );
 }
 
 export async function runVerify(): Promise<void> {

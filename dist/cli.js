@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runAccess, runBranchPush, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runVerify, runVisibility } from "./commands.js";
+import { runAccess, runBranchList, runBranchPush, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runStatus, runVerify, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -29,6 +29,14 @@ async function main() {
         }
         if (command === "verify") {
             await runVerify();
+            return;
+        }
+        if (command === "status") {
+            await runStatus();
+            return;
+        }
+        if (command === "branch") {
+            await runBranchList();
             return;
         }
         if (command === "switch" || command === "visibility") {

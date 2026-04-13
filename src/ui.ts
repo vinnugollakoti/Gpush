@@ -8,7 +8,7 @@ const magenta = "\x1b[35m";
 const blue = "\x1b[34m";
 const gray = "\x1b[90m";
 
-type CelebrateVariant = "setup" | "init" | "branch" | "merge" | "visibility" | "verify";
+type CelebrateVariant = "setup" | "init" | "branch" | "merge" | "visibility" | "verify" | "status" | "branches";
 
 const artByVariant: Record<CelebrateVariant, string[]> = {
   setup: [
@@ -52,6 +52,22 @@ const artByVariant: Record<CelebrateVariant, string[]> = {
     "      /__/ /___//__/  |",
     "      |  status scan | |",
     "      |______________|/"
+  ],
+  status: [
+    "        .----------------.",
+    "       /  WORKTREE MAP   /|",
+    "      /_________________/ |",
+    "      | staged   unstaged| |",
+    "      | untracked ahead  | /",
+    "      '------------------'"
+  ],
+  branches: [
+    "           _    _",
+    "          /_\\  /_\\",
+    "         // \\\\// \\\\",
+    "        <<   ||   >>",
+    "         \\\\_//\\\\_//",
+    "          \\/  \\/"
   ]
 };
 
@@ -125,6 +141,10 @@ export function list(items: Array<{ label: string; value: string }>): void {
   panel(
     items.map((item) => `${colorize(cyan, item.label.padEnd(14).toUpperCase())} ${colorize(gray, "•")} ${item.value}`)
   );
+}
+
+export function block(titleText: string, lines: string[]): void {
+  panel([colorize(green + bold, titleText), ...lines]);
 }
 
 export function celebrate(
@@ -211,6 +231,8 @@ export function printHelp(): void {
   console.log("  gpush setup                          Connect GitHub with browser login or pasted token");
   console.log("  gpush login                          Connect GitHub with browser login or pasted token");
   console.log("  gpush init [repo-name]               Create a GitHub repo from the current folder and push it");
+  console.log("  gpush status                         Show git status in a visual terminal view");
+  console.log("  gpush branch                         Show local and remote branches in a visual terminal view");
   console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
   console.log("  gpush switch <public|private>        Toggle repo visibility on GitHub");
   console.log("  gpush access                         Show current repo visibility");
@@ -222,6 +244,8 @@ export function printHelp(): void {
   section("Examples");
   console.log("  gpush setup");
   console.log("  gpush init");
+  console.log("  gpush status");
+  console.log("  gpush branch");
   console.log("  gpush create feature/login-screen");
   console.log("  gpush merge feature/login-screen main");
   console.log("  gpush switch public");

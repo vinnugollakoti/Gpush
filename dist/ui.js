@@ -49,6 +49,22 @@ const artByVariant = {
         "      /__/ /___//__/  |",
         "      |  status scan | |",
         "      |______________|/"
+    ],
+    status: [
+        "        .----------------.",
+        "       /  WORKTREE MAP   /|",
+        "      /_________________/ |",
+        "      | staged   unstaged| |",
+        "      | untracked ahead  | /",
+        "      '------------------'"
+    ],
+    branches: [
+        "           _    _",
+        "          /_\\  /_\\",
+        "         // \\\\// \\\\",
+        "        <<   ||   >>",
+        "         \\\\_//\\\\_//",
+        "          \\/  \\/"
     ]
 };
 function colorize(color, value) {
@@ -106,6 +122,9 @@ export function note(message) {
 }
 export function list(items) {
     panel(items.map((item) => `${colorize(cyan, item.label.padEnd(14).toUpperCase())} ${colorize(gray, "•")} ${item.value}`));
+}
+export function block(titleText, lines) {
+    panel([colorize(green + bold, titleText), ...lines]);
 }
 export function celebrate(variant, titleText, repoUrl, options) {
     console.log("");
@@ -175,6 +194,8 @@ export function printHelp() {
     console.log("  gpush setup                          Connect GitHub with browser login or pasted token");
     console.log("  gpush login                          Connect GitHub with browser login or pasted token");
     console.log("  gpush init [repo-name]               Create a GitHub repo from the current folder and push it");
+    console.log("  gpush status                         Show git status in a visual terminal view");
+    console.log("  gpush branch                         Show local and remote branches in a visual terminal view");
     console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
     console.log("  gpush switch <public|private>        Toggle repo visibility on GitHub");
     console.log("  gpush access                         Show current repo visibility");
@@ -186,6 +207,8 @@ export function printHelp() {
     section("Examples");
     console.log("  gpush setup");
     console.log("  gpush init");
+    console.log("  gpush status");
+    console.log("  gpush branch");
     console.log("  gpush create feature/login-screen");
     console.log("  gpush merge feature/login-screen main");
     console.log("  gpush switch public");
