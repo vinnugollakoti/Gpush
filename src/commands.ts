@@ -19,7 +19,7 @@ import {
 } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
-import { assignVercelAlias, connectVercelGit, deployToVercel, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, runVercelLink, runVercelLogin } from "./vercel.js";
+import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 
@@ -110,13 +110,20 @@ async function askVercelAlias(defaultName: string): Promise<string | null> {
     output: process.stdout
   });
 
-  const wantsAlias = (await rl.question('Want a cleaner ".vercel.app" domain? [y/N]: ')).trim().toLowerCase();
-  if (wantsAlias !== "y" && wantsAlias !== "yes") {
+  const firstAnswer = (await rl.question(`Want a cleaner ".vercel.app" domain? [y/N or enter name, default: ${defaultName}]: `))
+    .trim()
+    .toLowerCase();
+
+  if (!firstAnswer || firstAnswer === "n" || firstAnswer === "no") {
     rl.close();
     return null;
   }
 
-  const raw = (await rl.question(`Preferred domain name [default: ${defaultName}]: `)).trim();
+  let raw = firstAnswer;
+  if (firstAnswer === "y" || firstAnswer === "yes") {
+    raw = (await rl.question(`Preferred domain name [default: ${defaultName}]: `)).trim();
+  }
+
   rl.close();
   const label = sanitizeVercelName(raw || defaultName);
   return label ? `${label}.vercel.app` : null;
@@ -295,6 +302,13 @@ export async function runVercelSetup(): Promise<void> {
   let desiredAlias = await askVercelAlias(aliasDefault);
 
   while (desiredAlias) {
+    if (doesVercelAliasExist(desiredAlias)) {
+      warn(`${desiredAlias} already exists in your Vercel scope.`);
+      note("That domain is already attached to another project. Please choose another one.");
+      desiredAlias = await askVercelAlias(aliasDefault);
+      continue;
+    }
+
     const aliasResult = assignVercelAlias(deployment.deploymentUrl, desiredAlias);
     if (aliasResult.success) {
       aliasDomain = desiredAlias;
@@ -310,7 +324,7 @@ export async function runVercelSetup(): Promise<void> {
   celebrate(
     "deploy",
     initialProduction ? "Vercel is connected and the first production deploy is live." : "Vercel is connected and the first preview deploy is ready.",
-    deployment.deploymentUrl
+    aliasDomain ? `https://${aliasDomain}` : deployment.deploymentUrl
   );
   list([
     { label: "Provider", value: "vercel" },
@@ -654,12 +668,22 @@ export async function runDeploy(provider: string, options: { production: boolean
   if (!user) {
     note('Vercel is not connected yet, so gpush will run "gpush setup vercel" first.');
     await runVercelSetup();
-  } else if (!isVercelLinked()) {
-    section("Project link");
-    note("This folder is not linked to Vercel yet, so gpush will link it now.");
-    const suggestedProjectName = sanitizeVercelName(getRepoNameFromFolder()) || "gpush-app";
-    const projectName = await askVercelProjectName(suggestedProjectName);
+  }
+
+  section("Project");
+  const existingLink = getVercelLink();
+  const suggestedProjectName = existingLink?.projectName || sanitizeVercelName(getRepoNameFromFolder()) || "gpush-app";
+  const projectName = await askVercelProjectName(suggestedProjectName);
+
+  if (!isVercelLinked()) {
+    note(`This folder is not linked yet, so gpush will create or link the Vercel project named ${projectName}.`);
     runVercelLink(projectName);
+  } else if (existingLink?.projectName !== projectName) {
+    note(`Switching this folder from ${existingLink?.projectName ?? "the current project"} to ${projectName} before deploy.`);
+    resetLocalVercelLink();
+    runVercelLink(projectName);
+  } else {
+    note(`Using the linked Vercel project ${projectName}.`);
   }
 
   section("Deploying");
@@ -675,6 +699,13 @@ export async function runDeploy(provider: string, options: { production: boolean
   let desiredAlias = await askVercelAlias(aliasDefault);
 
   while (desiredAlias) {
+    if (doesVercelAliasExist(desiredAlias)) {
+      warn(`${desiredAlias} already exists in your Vercel scope.`);
+      note("That domain is already attached to another project. Please choose another one.");
+      desiredAlias = await askVercelAlias(aliasDefault);
+      continue;
+    }
+
     const aliasResult = assignVercelAlias(deployment.deploymentUrl, desiredAlias);
     if (aliasResult.success) {
       aliasDomain = desiredAlias;
@@ -690,7 +721,7 @@ export async function runDeploy(provider: string, options: { production: boolean
   celebrate(
     "deploy",
     options.production ? "Production deployment is live." : "Preview deployment is ready.",
-    deployment.deploymentUrl
+    aliasDomain ? `https://${aliasDomain}` : deployment.deploymentUrl
   );
   list([
     { label: "Provider", value: "vercel" },
