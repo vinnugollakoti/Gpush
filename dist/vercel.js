@@ -32,6 +32,9 @@ export function runVercelLogin() {
 export function isVercelLinked(cwd = process.cwd()) {
     return fs.existsSync(path.join(cwd, ".vercel", "project.json"));
 }
+export function resetLocalVercelLink(cwd = process.cwd()) {
+    fs.rmSync(path.join(cwd, ".vercel"), { recursive: true, force: true });
+}
 export function getVercelLink(cwd = process.cwd()) {
     const linkFile = path.join(cwd, ".vercel", "project.json");
     if (!fs.existsSync(linkFile)) {
@@ -86,4 +89,12 @@ export function assignVercelAlias(deploymentUrl, domain) {
         success: result.status === 0,
         message
     };
+}
+export function doesVercelAliasExist(domain) {
+    const result = runVercel(["alias", "ls", "--limit", "100"]);
+    if (result.status !== 0) {
+        return false;
+    }
+    const haystack = `${result.stdout}\n${result.stderr}`.toLowerCase();
+    return haystack.split(/\s+/).includes(domain.toLowerCase());
 }
