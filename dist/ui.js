@@ -65,6 +65,14 @@ const artByVariant = {
         "        <<   ||   >>",
         "         \\\\_//\\\\_//",
         "          \\/  \\/"
+    ],
+    deploy: [
+        "           /\\",
+        "          /  \\",
+        "         / /\\ \\",
+        "        / ____ \\",
+        "       /_/    \\_\\",
+        "      frontend launch"
     ]
 };
 function colorize(color, value) {
@@ -194,6 +202,9 @@ export function printHelp() {
     console.log("  gpush setup                          Connect GitHub with browser login or pasted token");
     console.log("  gpush login                          Connect GitHub with browser login or pasted token");
     console.log("  gpush init [repo-name]               Create a GitHub repo from the current folder and push it");
+    console.log("  gpush setup vercel                   Connect Vercel through browser login and link this project");
+    console.log("  gpush deploy vercel                  Create a Vercel preview deployment");
+    console.log("  gpush deploy vercel --prod           Create a Vercel production deployment");
     console.log("  gpush status                         Show git status in a visual terminal view");
     console.log("  gpush branch                         Show local and remote branches in a visual terminal view");
     console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
@@ -207,6 +218,9 @@ export function printHelp() {
     section("Examples");
     console.log("  gpush setup");
     console.log("  gpush init");
+    console.log("  gpush setup vercel");
+    console.log("  gpush deploy vercel");
+    console.log("  gpush deploy vercel --prod");
     console.log("  gpush status");
     console.log("  gpush branch");
     console.log("  gpush create feature/login-screen");

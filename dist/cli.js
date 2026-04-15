@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runAccess, runBranchList, runBranchPush, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runStatus, runVerify, runVisibility } from "./commands.js";
+import { runAccess, runBranchList, runBranchPush, runDeploy, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -16,6 +16,10 @@ async function main() {
     }
     try {
         if (command === "setup") {
+            if (rest[0] === "vercel") {
+                await runVercelSetup();
+                return;
+            }
             await runSetup();
             return;
         }
@@ -58,6 +62,14 @@ async function main() {
                 throw new Error(`Usage: gpush merge <branch> [target]`);
             }
             await runMerge(sourceBranch, targetBranch);
+            return;
+        }
+        if (command === "deploy") {
+            const provider = rest[0];
+            if (!provider) {
+                throw new Error(`Usage: gpush deploy <vercel> [--prod]`);
+            }
+            await runDeploy(provider, { production: rest.includes("--prod") });
             return;
         }
         if (command === "create") {

@@ -8,7 +8,8 @@
 - Push code changes by branch name with `gpush create <branch-name>`
 - Merge a branch into `main` with `gpush merge <branch>`
 - Verify branch and file-change details with `gpush verify`
-- Switch GitHub visibility with `gpush visibility public|private`
+- Switch GitHub visibility with `gpush switch public|private`
+- Connect and deploy frontend projects to Vercel with `gpush setup vercel` and `gpush deploy vercel`
 
 ## Why this exists
 
@@ -81,7 +82,7 @@ This command:
 ## 3. Push changes to a branch
 
 ```bash
-gpush feature-login
+gpush create feature-login
 ```
 
 This command:
@@ -121,12 +122,28 @@ gpush merge feature-login develop
 ## 6. Switch visibility
 
 ```bash
-gpush visibility private
-gpush visibility public
+gpush switch private
+gpush switch public
 ```
+
+## 7. Connect Vercel and deploy
+
+```bash
+gpush setup vercel
+gpush deploy vercel
+gpush deploy vercel --prod
+```
+
+This flow:
+
+- Uses the official Vercel CLI browser login
+- Links the current folder to a Vercel project
+- Lets Vercel auto-detect the framework and essential build settings
+- Creates either a preview or production deployment and prints the deployment URL
 
 ## Notes
 
 - `gpush` uses GitHub Device Flow to get an access token after browser approval.
 - It relies on local `git` being installed and available on your machine.
+- Vercel deployments rely on the local `vercel` CLI being installed and available on your machine.
 - The merge flow currently performs a local merge and pushes the target branch.
