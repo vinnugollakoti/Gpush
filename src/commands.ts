@@ -6,6 +6,7 @@ import {
   commitEmpty,
   ensureGitAvailable,
   getCurrentBranch,
+  getRemoteUrl,
   getRepoNameFromFolder,
   getStatusSummary,
   initRepository,
@@ -18,6 +19,7 @@ import {
 } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
+import { assignVercelAlias, connectVercelGit, deployToVercel, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, runVercelLink, runVercelLogin } from "./vercel.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 
@@ -91,12 +93,51 @@ async function askTargetBranch(): Promise<string> {
   return raw || "main";
 }
 
+async function askVercelProjectName(defaultName: string): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  const raw = (await rl.question(`Vercel project name [default: ${defaultName}]: `)).trim();
+  rl.close();
+  return sanitizeVercelName(raw || defaultName) || defaultName;
+}
+
+async function askVercelAlias(defaultName: string): Promise<string | null> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  const wantsAlias = (await rl.question('Want a cleaner ".vercel.app" domain? [y/N]: ')).trim().toLowerCase();
+  if (wantsAlias !== "y" && wantsAlias !== "yes") {
+    rl.close();
+    return null;
+  }
+
+  const raw = (await rl.question(`Preferred domain name [default: ${defaultName}]: `)).trim();
+  rl.close();
+  const label = sanitizeVercelName(raw || defaultName);
+  return label ? `${label}.vercel.app` : null;
+}
+
 function sanitizeRepoName(value: string): string {
   return value
     .trim()
     .replace(/\s+/g, "-")
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .replace(/-+/g, "-");
+}
+
+function sanitizeVercelName(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 function formatChangeLine(line: string): string {
@@ -201,6 +242,87 @@ export async function runSetup(): Promise<void> {
 
 export async function runLogin(): Promise<void> {
   await runSetup();
+}
+
+export async function runVercelSetup(): Promise<void> {
+  title("Vercel Setup");
+  ensureVercelAvailable();
+
+  section("Browser login");
+  const user = getVercelUser();
+  if (user) {
+    success(`Vercel is already connected as ${user}.`);
+  } else {
+    note("Vercel CLI will open the browser so you can authorize this machine.");
+    runVercelLogin();
+    const connectedUser = getVercelUser();
+    success(`Vercel is now connected as ${connectedUser ?? "your account"}.`);
+  }
+
+  section("Project link");
+  if (!getRemoteUrl("origin")) {
+    note("This folder does not have a GitHub origin yet, so gpush will create and push the repo first.");
+    const config = loadConfig();
+    await runInit(getRepoNameFromFolder(), config.defaultVisibility);
+    title("Vercel Setup");
+    section("Project link");
+  }
+
+  if (!isVercelLinked()) {
+    const suggestedProjectName = sanitizeVercelName(getRepoNameFromFolder()) || "gpush-app";
+    const projectName = await askVercelProjectName(suggestedProjectName);
+    note(`Linking this folder to a Vercel project named ${projectName}.`);
+    runVercelLink(projectName);
+  }
+
+  section("Git integration");
+  note("Connecting the linked GitHub repository to Vercel so future pushes can deploy automatically.");
+  connectVercelGit();
+
+  section("Initial deployment");
+  const currentBranch = getCurrentBranch();
+  const initialProduction = currentBranch === "main";
+  note(
+    initialProduction
+      ? "Current branch is main, so gpush will create an initial production deployment."
+      : `Current branch is ${currentBranch}, so gpush will create an initial preview deployment.`
+  );
+  const deployment = deployToVercel(initialProduction);
+  const link = getVercelLink();
+  const aliasDefault = link?.projectName || sanitizeVercelName(getRepoNameFromFolder()) || "my-project";
+  let aliasMessage: string | null = null;
+  let aliasDomain: string | null = null;
+  let desiredAlias = await askVercelAlias(aliasDefault);
+
+  while (desiredAlias) {
+    const aliasResult = assignVercelAlias(deployment.deploymentUrl, desiredAlias);
+    if (aliasResult.success) {
+      aliasDomain = desiredAlias;
+      aliasMessage = `Custom domain set to ${desiredAlias}.`;
+      break;
+    }
+
+    warn(`${desiredAlias} is not available yet.`);
+    note(aliasResult.message || "Please choose another name.");
+    desiredAlias = await askVercelAlias(aliasDefault);
+  }
+
+  celebrate(
+    "deploy",
+    initialProduction ? "Vercel is connected and the first production deploy is live." : "Vercel is connected and the first preview deploy is ready.",
+    deployment.deploymentUrl
+  );
+  list([
+    { label: "Provider", value: "vercel" },
+    { label: "Account", value: getVercelUser() ?? "connected" },
+    { label: "Project id", value: link?.projectId ?? "linked" },
+    { label: "Team id", value: link?.orgId ?? "personal account" },
+    { label: "Mode", value: initialProduction ? "production" : "preview" },
+    { label: "Project", value: link?.projectName ?? aliasDefault }
+  ]);
+  if (aliasMessage && aliasDomain) {
+    block("Custom domain", [aliasMessage, `OPEN        • https://${aliasDomain}`]);
+  }
 }
 
 export async function runInit(repoNameArg?: string, visibilityArg?: string): Promise<void> {
@@ -518,4 +640,65 @@ export async function runGitPassthrough(command: "add" | "commit" | "pull", args
   const output = result.stdout || "Command completed successfully.";
   celebrate("branch", `git ${command} completed successfully.`);
   note(output);
+}
+
+export async function runDeploy(provider: string, options: { production: boolean }): Promise<void> {
+  if (provider !== "vercel") {
+    throw new Error(`Only "vercel" is supported right now.`);
+  }
+
+  title(options.production ? "Deploy Production" : "Deploy Preview");
+  ensureVercelAvailable();
+
+  const user = getVercelUser();
+  if (!user) {
+    note('Vercel is not connected yet, so gpush will run "gpush setup vercel" first.');
+    await runVercelSetup();
+  } else if (!isVercelLinked()) {
+    section("Project link");
+    note("This folder is not linked to Vercel yet, so gpush will link it now.");
+    const suggestedProjectName = sanitizeVercelName(getRepoNameFromFolder()) || "gpush-app";
+    const projectName = await askVercelProjectName(suggestedProjectName);
+    runVercelLink(projectName);
+  }
+
+  section("Deploying");
+  info("Provider", "vercel");
+  info("Mode", options.production ? "production" : "preview");
+  note("Using Vercel auto-detection to keep the setup minimal.");
+
+  const deployment = deployToVercel(options.production);
+  const link = getVercelLink();
+  const aliasDefault = link?.projectName || sanitizeVercelName(getRepoNameFromFolder()) || "my-project";
+  let aliasMessage: string | null = null;
+  let aliasDomain: string | null = null;
+  let desiredAlias = await askVercelAlias(aliasDefault);
+
+  while (desiredAlias) {
+    const aliasResult = assignVercelAlias(deployment.deploymentUrl, desiredAlias);
+    if (aliasResult.success) {
+      aliasDomain = desiredAlias;
+      aliasMessage = `Custom domain set to ${desiredAlias}.`;
+      break;
+    }
+
+    warn(`${desiredAlias} is not available yet.`);
+    note(aliasResult.message || "Please choose another name.");
+    desiredAlias = await askVercelAlias(aliasDefault);
+  }
+
+  celebrate(
+    "deploy",
+    options.production ? "Production deployment is live." : "Preview deployment is ready.",
+    deployment.deploymentUrl
+  );
+  list([
+    { label: "Provider", value: "vercel" },
+    { label: "Mode", value: options.production ? "production" : "preview" },
+    { label: "Project id", value: link?.projectId ?? "linked" },
+    { label: "Project", value: link?.projectName ?? aliasDefault }
+  ]);
+  if (aliasMessage && aliasDomain) {
+    block("Custom domain", [aliasMessage, `OPEN        • https://${aliasDomain}`]);
+  }
 }
