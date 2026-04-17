@@ -43,6 +43,21 @@ function normalizeServices(payload) {
     }
     return [];
 }
+function normalizeSingleService(payload) {
+    const direct = normalizeService(payload);
+    if (direct) {
+        return direct;
+    }
+    if (payload && typeof payload === "object") {
+        const candidate = payload;
+        return (normalizeService(candidate.service) ??
+            normalizeService(candidate.item) ??
+            normalizeService(candidate.data) ??
+            normalizeService(candidate.result) ??
+            null);
+    }
+    return null;
+}
 function normalizeWorkspaces(payload) {
     if (Array.isArray(payload)) {
         return payload
@@ -176,9 +191,13 @@ export function createRenderService(args) {
         args.branch,
         "--runtime",
         args.runtime,
+        "--plan",
+        args.plan ?? "free",
         "--start-command",
         args.startCommand,
         "--auto-deploy",
+        "--output",
+        "json",
         "--confirm"
     ];
     if (args.buildCommand) {
@@ -195,9 +214,25 @@ export function createRenderService(args) {
     }
     const result = runRender(command);
     if (result.status !== 0) {
-        throw new Error(result.stderr ||
-            result.stdout ||
+        const output = [result.stderr, result.stdout].filter(Boolean).join("\n").trim();
+        if (output.includes("received response code 402") || output.includes("Payment information is required")) {
+            throw new Error([
+                "Render rejected service creation with HTTP 402.",
+                'gpush now defaults new services to the "free" plan, but this workspace still needs billing enabled or a plan that your account can create.',
+                "Add a payment method in https://dashboard.render.com/billing, or create the service once in the Render Dashboard and rerun gpush to deploy the existing service."
+            ].join(" "));
+        }
+        throw new Error(output ||
             'Render service creation failed. Make sure your Render account has Git deployment access to this GitHub repository.');
+    }
+    if (!result.stdout) {
+        return null;
+    }
+    try {
+        return normalizeSingleService(JSON.parse(result.stdout));
+    }
+    catch {
+        return null;
     }
 }
 export function deployRenderService(serviceId) {

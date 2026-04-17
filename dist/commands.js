@@ -122,35 +122,53 @@ function formatChangeLine(line) {
     return `UNSTAGED    • ${file}`;
 }
 function detectBackendDefaults() {
-    const packageJsonPath = path.join(process.cwd(), "package.json");
+    return detectBackendDefaultsForRoot(".");
+}
+function detectBackendDefaultsForRoot(rootDirectory) {
+    function isTrackedInGit(relativePath) {
+        if (!isGitRepo()) {
+            return false;
+        }
+        const result = runGit(["ls-files", "--error-unmatch", relativePath], process.cwd(), true);
+        return result.status === 0;
+    }
+    const resolvedRoot = path.resolve(process.cwd(), rootDirectory);
+    const packageJsonPath = path.join(resolvedRoot, "package.json");
+    const packageLockPath = path.join(resolvedRoot, "package-lock.json");
+    const rootServerPath = path.join(resolvedRoot, "server.js");
+    const rootIndexPath = path.join(resolvedRoot, "index.js");
+    const packageLockRelativePath = path.posix.join(rootDirectory.replace(/\\/g, "/"), "package-lock.json").replace(/^\.\//, "");
+    const hasTrackedPackageLock = fs.existsSync(packageLockPath) && isTrackedInGit(packageLockRelativePath === "" ? "package-lock.json" : packageLockRelativePath);
+    const fallbackBuild = hasTrackedPackageLock ? "npm ci" : "npm install";
+    const fallbackStart = fs.existsSync(rootServerPath) ? "node server.js" : fs.existsSync(rootIndexPath) ? "node index.js" : "node server.js";
     if (fs.existsSync(packageJsonPath)) {
         try {
             const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
             const scripts = pkg.scripts ?? {};
             return {
                 runtime: "node",
-                buildCommand: scripts.build ? "npm run build" : "npm install",
-                startCommand: scripts.start ? "npm start" : "node server.js",
+                buildCommand: scripts.build ? "npm run build" : fallbackBuild,
+                startCommand: scripts.start ? "npm start" : fallbackStart,
                 healthCheckPath: "/",
-                rootDirectory: "."
+                rootDirectory
             };
         }
         catch {
             return {
                 runtime: "node",
-                buildCommand: "npm install",
-                startCommand: "node server.js",
+                buildCommand: fallbackBuild,
+                startCommand: fallbackStart,
                 healthCheckPath: "/",
-                rootDirectory: "."
+                rootDirectory
             };
         }
     }
     return {
         runtime: "node",
-        buildCommand: "npm install",
-        startCommand: "node server.js",
+        buildCommand: fallbackBuild,
+        startCommand: fallbackStart,
         healthCheckPath: "/",
-        rootDirectory: "."
+        rootDirectory
     };
 }
 async function askText(prompt, defaultValue) {
@@ -191,6 +209,21 @@ async function askOptionalRenderApiKey(existing) {
     rl.close();
     return raw || existing || undefined;
 }
+function normalizeRenderPlan(value) {
+    const normalized = value.trim().toLowerCase().replace(/\s+/g, " ");
+    switch (normalized) {
+        case "free":
+        case "starter":
+        case "standard":
+        case "pro":
+        case "pro plus":
+        case "pro max":
+        case "pro ultra":
+            return normalized;
+        default:
+            return "free";
+    }
+}
 async function askYesNo(prompt, defaultYes = true) {
     const rl = createInterface({
         input: process.stdin,
@@ -207,6 +240,18 @@ async function askYesNo(prompt, defaultYes = true) {
 async function askEnvImport(envCount) {
     return askYesNo(`Found ${envCount} entries in .env. Import them into the deployment environment without printing values?`, true);
 }
+async function waitForRenderServiceByName(name, attempts = 5, delayMs = 1500) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const service = findRenderServiceByName(name);
+        if (service) {
+            return service;
+        }
+        if (attempt < attempts - 1) {
+            await sleep(delayMs);
+        }
+    }
+    return null;
+}
 function getStoredRenderApiKey() {
     if (process.env.RENDER_API_KEY?.trim()) {
         return process.env.RENDER_API_KEY.trim();
@@ -217,6 +262,10 @@ function getStoredRenderApiKey() {
     catch {
         return undefined;
     }
+}
+function normalizeRenderRootDirectory(value) {
+    const trimmed = value.trim();
+    return trimmed === "" ? "." : trimmed.replace(/\/+$/g, "") || ".";
 }
 async function ensureRenderReadyForUse() {
     if (isRenderAvailable()) {
@@ -718,9 +767,15 @@ export async function runDeploy(provider, options) {
         section("Workspace");
         const workspaceName = await ensureRenderWorkspaceSelected();
         note(`Using Render workspace ${workspaceName}.`);
-        const defaults = detectBackendDefaults();
         const state = loadRenderProjectState();
+        const rootDirectory = normalizeRenderRootDirectory(await askText("Backend root directory", state?.rootDirectory || "."));
+        const resolvedRootDirectory = path.resolve(process.cwd(), rootDirectory);
+        if (!fs.existsSync(resolvedRootDirectory) || !fs.statSync(resolvedRootDirectory).isDirectory()) {
+            throw new Error(`Backend root directory does not exist: ${rootDirectory}`);
+        }
+        const defaults = detectBackendDefaultsForRoot(rootDirectory);
         const serviceName = await askText("Render service name", state?.serviceName || sanitizeRepoName(getRepoNameFromFolder()));
+        const plan = normalizeRenderPlan(await askText("Render instance plan", "free"));
         const buildCommand = await askText("Build command", defaults.buildCommand);
         const startCommand = await askText("Start command", defaults.startCommand);
         const wantsCustomHealth = await askYesNo("Use a custom health check path instead of the default root path /?", false);
@@ -729,8 +784,14 @@ export async function runDeploy(provider, options) {
         info("Provider", "render");
         info("Runtime", defaults.runtime);
         info("Branch", getCurrentBranch());
+        info("Plan", plan);
+        info("Root", rootDirectory);
         note("Health check path is the HTTP endpoint Render pings to confirm your server is alive during deploys.");
-        const envVars = parseDotEnv();
+        note("Render creates new services on a paid instance by default if no plan is supplied, so gpush explicitly sends a plan and defaults it to free.");
+        note(healthCheckPath === "/"
+            ? "Using / means Render checks your homepage route for a successful response."
+            : `Using ${healthCheckPath} means Render checks that endpoint instead of /.`);
+        const envVars = parseDotEnv(resolvedRootDirectory);
         let shouldImportEnv = false;
         if (envVars.length > 0) {
             shouldImportEnv = await askEnvImport(envVars.length);
@@ -745,20 +806,21 @@ export async function runDeploy(provider, options) {
         if (!service) {
             section("Creating service");
             note("Creating the Render web service from the current backend folder.");
-            createRenderService({
+            const createdService = createRenderService({
                 name: serviceName,
                 repo: getRemoteUrl("origin"),
                 branch: getCurrentBranch(),
                 runtime: defaults.runtime,
+                plan,
                 buildCommand,
                 startCommand,
                 healthCheckPath,
-                rootDirectory: defaults.rootDirectory,
+                rootDirectory,
                 envVars: shouldImportEnv ? envVars : []
             });
-            service = findRenderServiceByName(serviceName);
+            service = createdService ?? (await waitForRenderServiceByName(serviceName));
             if (!service) {
-                throw new Error("Render service was created, but gpush could not find it afterward.");
+                throw new Error(`Render created the service, but gpush could not read it back yet. Open the Render dashboard to confirm the service exists, then rerun "gpush deploy render" to deploy it.`);
             }
         }
         else {
@@ -776,7 +838,7 @@ export async function runDeploy(provider, options) {
         section("Deploying");
         deployRenderService(service.id);
         const refreshed = findRenderServiceByName(serviceName) ?? service;
-        saveRenderProjectState({ serviceId: refreshed.id, serviceName: refreshed.name });
+        saveRenderProjectState({ serviceId: refreshed.id, serviceName: refreshed.name, rootDirectory });
         const finalUrl = refreshed.url || (refreshed.slug ? `https://${refreshed.slug}.onrender.com` : undefined);
         const copied = finalUrl ? copyToClipboard(finalUrl) : false;
         celebrate("deploy", "Backend deployment is live.", finalUrl);
