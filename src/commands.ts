@@ -20,8 +20,11 @@ import {
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
+import { canInstallRenderWithBrew, copyToClipboard, createRenderService, deployRenderService, ensureRenderAvailable, findRenderServiceByName, getCurrentRenderWorkspace, getRenderUser, installRenderWithBrew, isRenderAvailable, listRenderWorkspaces, loadRenderProjectState, parseDotEnv, runRenderLogin, saveRenderProjectState, setRenderWorkspace, syncRenderEnvVars } from "./render.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
+import fs from "node:fs";
+import path from "node:path";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -164,6 +167,166 @@ function formatChangeLine(line: string): string {
   }
 
   return `UNSTAGED    • ${file}`;
+}
+
+function detectBackendDefaults(): {
+  runtime: string;
+  buildCommand: string;
+  startCommand: string;
+  healthCheckPath: string;
+  rootDirectory: string;
+} {
+  const packageJsonPath = path.join(process.cwd(), "package.json");
+  if (fs.existsSync(packageJsonPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")) as { scripts?: Record<string, string> };
+      const scripts = pkg.scripts ?? {};
+      return {
+        runtime: "node",
+        buildCommand: scripts.build ? "npm run build" : "npm install",
+        startCommand: scripts.start ? "npm start" : "node server.js",
+        healthCheckPath: "/",
+        rootDirectory: "."
+      };
+    } catch {
+      return {
+        runtime: "node",
+        buildCommand: "npm install",
+        startCommand: "node server.js",
+        healthCheckPath: "/",
+        rootDirectory: "."
+      };
+    }
+  }
+
+  return {
+    runtime: "node",
+    buildCommand: "npm install",
+    startCommand: "node server.js",
+    healthCheckPath: "/",
+    rootDirectory: "."
+  };
+}
+
+async function askText(prompt: string, defaultValue?: string): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  const raw = (await rl.question(defaultValue ? `${prompt} [default: ${defaultValue}]: ` : `${prompt}: `)).trim();
+  rl.close();
+  return raw || defaultValue || "";
+}
+
+async function askChoice(prompt: string, options: string[], defaultValue?: string): Promise<string> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  const renderedOptions = options.map((option, index) => `${index + 1}. ${option}`).join("  ");
+  const raw = (await rl.question(`${prompt} ${renderedOptions}${defaultValue ? ` [default: ${defaultValue}]` : ""}: `)).trim();
+  rl.close();
+
+  if (!raw) {
+    return defaultValue || options[0];
+  }
+
+  const index = Number.parseInt(raw, 10);
+  if (Number.isFinite(index) && index >= 1 && index <= options.length) {
+    return options[index - 1];
+  }
+
+  const matched = options.find((option) => option.toLowerCase() === raw.toLowerCase());
+  return matched || defaultValue || options[0];
+}
+
+async function askOptionalRenderApiKey(existing?: string): Promise<string | undefined> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  const raw = (
+    await rl.question(
+      existing
+        ? "Render API key for automatic .env sync [press Enter to keep current]: "
+        : "Render API key for automatic .env sync [optional, press Enter to skip]: "
+    )
+  ).trim();
+  rl.close();
+  return raw || existing || undefined;
+}
+
+async function askYesNo(prompt: string, defaultYes = true): Promise<boolean> {
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+  const suffix = defaultYes ? "[Y/n]" : "[y/N]";
+  const raw = (await rl.question(`${prompt} ${suffix}: `)).trim().toLowerCase();
+  rl.close();
+
+  if (!raw) {
+    return defaultYes;
+  }
+
+  return raw === "y" || raw === "yes";
+}
+
+async function askEnvImport(envCount: number): Promise<boolean> {
+  return askYesNo(
+    `Found ${envCount} entries in .env. Import them into the deployment environment without printing values?`,
+    true
+  );
+}
+
+function getStoredRenderApiKey(): string | undefined {
+  if (process.env.RENDER_API_KEY?.trim()) {
+    return process.env.RENDER_API_KEY.trim();
+  }
+
+  try {
+    return loadConfig().renderApiKey;
+  } catch {
+    return undefined;
+  }
+}
+
+async function ensureRenderReadyForUse(): Promise<void> {
+  if (isRenderAvailable()) {
+    return;
+  }
+
+  if (process.platform === "darwin" || process.platform === "linux") {
+    if (canInstallRenderWithBrew()) {
+      const shouldInstall = await askYesNo("Render CLI is not installed. Install it now with Homebrew?");
+      if (!shouldInstall) {
+        throw new Error('Render CLI is required for this command. Install it with "brew install render" and try again.');
+      }
+
+      installRenderWithBrew();
+      ensureRenderAvailable();
+      return;
+    }
+  }
+
+  throw new Error('Render CLI is not installed. Install it first, then run "gpush setup render".');
+}
+
+async function ensureRenderWorkspaceSelected(): Promise<string> {
+  const current = getCurrentRenderWorkspace();
+  if (current) {
+    return current.name;
+  }
+
+  const workspaces = listRenderWorkspaces();
+  if (workspaces.length === 0) {
+    throw new Error('No Render workspace is available yet. Finish Render onboarding in the browser and try again.');
+  }
+
+  const names = workspaces.map((workspace) => workspace.name);
+  const selected = await askChoice("Choose the Render workspace for this deployment", names, names[0]);
+  setRenderWorkspace(selected);
+  return selected;
 }
 
 export async function runSetup(): Promise<void> {
@@ -337,6 +500,48 @@ export async function runVercelSetup(): Promise<void> {
   if (aliasMessage && aliasDomain) {
     block("Custom domain", [aliasMessage, `OPEN        • https://${aliasDomain}`]);
   }
+}
+
+export async function runRenderSetup(): Promise<void> {
+  title("Render Setup");
+  await ensureRenderReadyForUse();
+
+  section("Browser login");
+  const user = getRenderUser();
+  if (user) {
+    success(`Render is already connected as ${user}.`);
+  } else {
+    note("Render CLI will open the browser so you can authorize this machine.");
+    runRenderLogin();
+    success(`Render is now connected as ${getRenderUser() ?? "your account"}.`);
+  }
+
+  section("Environment sync");
+  let existingConfig: ReturnType<typeof loadConfig> | undefined;
+  try {
+    existingConfig = loadConfig();
+  } catch {
+    existingConfig = undefined;
+  }
+  const renderApiKey = await askOptionalRenderApiKey(existingConfig?.renderApiKey);
+  if (existingConfig) {
+    saveConfig({
+      ...existingConfig,
+      renderApiKey
+    });
+  }
+
+  section("Workspace");
+  const workspaceName = await ensureRenderWorkspaceSelected();
+  success(`Render workspace ready: ${workspaceName}.`);
+
+  celebrate("deploy", "Render is ready for backend deployments.");
+  list([
+    { label: "Provider", value: "render" },
+    { label: "Account", value: getRenderUser() ?? "connected" },
+    { label: "Workspace", value: workspaceName },
+    { label: "Env sync", value: renderApiKey ? "api key saved" : "browser auth only" }
+  ]);
 }
 
 export async function runInit(repoNameArg?: string, visibilityArg?: string): Promise<void> {
@@ -657,8 +862,115 @@ export async function runGitPassthrough(command: "add" | "commit" | "pull", args
 }
 
 export async function runDeploy(provider: string, options: { production: boolean }): Promise<void> {
+  if (provider === "render") {
+    title("Deploy Backend");
+    await ensureRenderReadyForUse();
+    ensureGitAvailable();
+
+    const renderUser = getRenderUser();
+    if (!renderUser) {
+      note('Render is not connected yet, so gpush will run "gpush setup render" first.');
+      await runRenderSetup();
+    }
+
+    if (!isGitRepo()) {
+      note("This backend folder is not a git repository yet, so gpush will initialize and push it first.");
+      const config = loadConfig();
+      await runInit(getRepoNameFromFolder(), config.defaultVisibility);
+      title("Deploy Backend");
+    }
+
+    if (!getRemoteUrl("origin")) {
+      note("This backend folder has no GitHub origin yet, so gpush will create and push the repo first.");
+      const config = loadConfig();
+      await runInit(getRepoNameFromFolder(), config.defaultVisibility);
+      title("Deploy Backend");
+    }
+
+    section("Workspace");
+    const workspaceName = await ensureRenderWorkspaceSelected();
+    note(`Using Render workspace ${workspaceName}.`);
+
+    const defaults = detectBackendDefaults();
+    const state = loadRenderProjectState();
+    const serviceName = await askText("Render service name", state?.serviceName || sanitizeRepoName(getRepoNameFromFolder()));
+    const buildCommand = await askText("Build command", defaults.buildCommand);
+    const startCommand = await askText("Start command", defaults.startCommand);
+    const wantsCustomHealth = await askYesNo("Use a custom health check path instead of the default root path /?", false);
+    const healthCheckPath = wantsCustomHealth ? await askText("Health check path", defaults.healthCheckPath) : "/";
+
+    section("Service");
+    info("Provider", "render");
+    info("Runtime", defaults.runtime);
+    info("Branch", getCurrentBranch());
+    note("Health check path is the HTTP endpoint Render pings to confirm your server is alive during deploys.");
+
+    const envVars = parseDotEnv();
+    let shouldImportEnv = false;
+    if (envVars.length > 0) {
+      shouldImportEnv = await askEnvImport(envVars.length);
+      note(
+        shouldImportEnv
+          ? `Using ${envVars.length} .env entries. gpush will send keys and values to Render without echoing the values in the terminal.`
+          : "Skipping .env import for this deployment."
+      );
+    } else {
+      note("No .env file found. Continuing without custom environment variables.");
+    }
+
+    let service = findRenderServiceByName(serviceName);
+    if (!service) {
+      section("Creating service");
+      note("Creating the Render web service from the current backend folder.");
+      createRenderService({
+        name: serviceName,
+        repo: getRemoteUrl("origin") as string,
+        branch: getCurrentBranch(),
+        runtime: defaults.runtime,
+        buildCommand,
+        startCommand,
+        healthCheckPath,
+        rootDirectory: defaults.rootDirectory,
+        envVars: shouldImportEnv ? envVars : []
+      });
+      service = findRenderServiceByName(serviceName);
+      if (!service) {
+        throw new Error("Render service was created, but gpush could not find it afterward.");
+      }
+    } else {
+      note(`Using existing Render service ${service.name}.`);
+      const renderApiKey = getStoredRenderApiKey();
+      if (shouldImportEnv && envVars.length > 0 && renderApiKey) {
+        section("Syncing environment");
+        await syncRenderEnvVars(service.id, renderApiKey, envVars);
+      } else if (shouldImportEnv && envVars.length > 0) {
+        warn("Found .env values, but automatic sync for an existing Render service needs a Render API key.");
+        note('Run "gpush setup render" and add a Render API key, or set RENDER_API_KEY in your shell.');
+      }
+    }
+
+    section("Deploying");
+    deployRenderService(service.id);
+    const refreshed = findRenderServiceByName(serviceName) ?? service;
+    saveRenderProjectState({ serviceId: refreshed.id, serviceName: refreshed.name });
+    const finalUrl = refreshed.url || (refreshed.slug ? `https://${refreshed.slug}.onrender.com` : undefined);
+    const copied = finalUrl ? copyToClipboard(finalUrl) : false;
+
+    celebrate("deploy", "Backend deployment is live.", finalUrl);
+    list([
+      { label: "Provider", value: "render" },
+      { label: "Service", value: refreshed.name },
+      { label: "Service id", value: refreshed.id },
+      { label: "Branch", value: getCurrentBranch() }
+    ]);
+    if (finalUrl) {
+      block("Backend URL", [finalUrl, copied ? "Copied      • clipboard updated" : "Copied      • clipboard unavailable"]);
+    }
+    return;
+  }
+
   if (provider !== "vercel") {
-    throw new Error(`Only "vercel" is supported right now.`);
+    throw new Error(`Only "vercel" and "render" are supported right now.`);
   }
 
   title(options.production ? "Deploy Production" : "Deploy Preview");

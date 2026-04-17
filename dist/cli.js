@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { runAccess, runBranchList, runBranchPush, runDeploy, runGitPassthrough, runInit, runLogin, runMerge, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
+import { runAccess, runBranchList, runBranchPush, runDeploy, runGitPassthrough, runInit, runLogin, runMerge, runRenderSetup, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -18,6 +18,10 @@ async function main() {
         if (command === "setup") {
             if (rest[0] === "vercel") {
                 await runVercelSetup();
+                return;
+            }
+            if (rest[0] === "render") {
+                await runRenderSetup();
                 return;
             }
             await runSetup();
@@ -67,7 +71,7 @@ async function main() {
         if (command === "deploy") {
             const provider = rest[0];
             if (!provider) {
-                throw new Error(`Usage: gpush deploy <vercel> [--prod]`);
+                throw new Error(`Usage: gpush deploy <vercel|render> [--prod]`);
             }
             await runDeploy(provider, { production: rest.includes("--prod") });
             return;
