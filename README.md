@@ -10,6 +10,7 @@
 - Verify branch and file-change details with `gpush verify`
 - Switch GitHub visibility with `gpush switch public|private`
 - Connect and deploy frontend projects to Vercel with `gpush setup vercel` and `gpush deploy vercel`
+- Connect and deploy backend projects to Render with `gpush setup render` and `gpush deploy render`
 
 ## Why this exists
 
@@ -141,9 +142,29 @@ This flow:
 - Lets Vercel auto-detect the framework and essential build settings
 - Creates either a preview or production deployment and prints the deployment URL
 
+## 8. Connect Render and deploy a backend
+
+```bash
+gpush setup render
+gpush deploy render
+```
+
+This flow:
+
+- Uses the official Render CLI browser login
+- Selects your active Render workspace
+- Lets you choose the backend root directory that Render should build
+- Creates a web service if one does not already exist
+- Defaults new services to the `free` plan unless you choose another plan
+- Prefers `npm ci` over `npm install` when the selected backend folder already has a `package-lock.json`
+- Triggers a deploy and prints the `onrender.com` URL when available
+
+If Render returns a billing error while creating the service, `gpush` now explains that the workspace needs billing enabled or that you can create the service once in the Render Dashboard and rerun `gpush deploy render`.
+
 ## Notes
 
 - `gpush` uses GitHub Device Flow to get an access token after browser approval.
 - It relies on local `git` being installed and available on your machine.
 - Vercel deployments rely on the local `vercel` CLI being installed and available on your machine.
+- Render deployments rely on the local `render` CLI being installed and available on your machine.
 - The merge flow currently performs a local merge and pushes the target branch.

@@ -17,6 +17,8 @@ export interface RenderWorkspaceRecord {
   name: string;
 }
 
+export type RenderServicePlan = "free" | "starter" | "standard" | "pro" | "pro plus" | "pro max" | "pro ultra";
+
 interface RenderResult {
   stdout: string;
   stderr: string;
@@ -26,6 +28,7 @@ interface RenderResult {
 interface RenderProjectState {
   serviceId?: string;
   serviceName?: string;
+  rootDirectory?: string;
 }
 
 function runRender(args: string[], inherit = false): RenderResult {
@@ -76,6 +79,32 @@ function normalizeServices(payload: unknown): RenderServiceRecord[] {
   }
 
   return [];
+}
+
+function normalizeSingleService(payload: unknown): RenderServiceRecord | null {
+  const direct = normalizeService(payload);
+  if (direct) {
+    return direct;
+  }
+
+  if (payload && typeof payload === "object") {
+    const candidate = payload as {
+      service?: unknown;
+      item?: unknown;
+      data?: unknown;
+      result?: unknown;
+    };
+
+    return (
+      normalizeService(candidate.service) ??
+      normalizeService(candidate.item) ??
+      normalizeService(candidate.data) ??
+      normalizeService(candidate.result) ??
+      null
+    );
+  }
+
+  return null;
 }
 
 function normalizeWorkspaces(payload: unknown): RenderWorkspaceRecord[] {
@@ -220,12 +249,13 @@ export function createRenderService(args: {
   repo: string;
   branch: string;
   runtime: string;
+  plan?: RenderServicePlan;
   buildCommand?: string;
   startCommand: string;
   rootDirectory?: string;
   healthCheckPath?: string;
   envVars?: Array<{ key: string; value: string }>;
-}): void {
+}): RenderServiceRecord | null {
   const command = [
     "services",
     "create",
@@ -239,9 +269,13 @@ export function createRenderService(args: {
     args.branch,
     "--runtime",
     args.runtime,
+    "--plan",
+    args.plan ?? "free",
     "--start-command",
     args.startCommand,
     "--auto-deploy",
+    "--output",
+    "json",
     "--confirm"
   ];
 
@@ -260,11 +294,31 @@ export function createRenderService(args: {
 
   const result = runRender(command);
   if (result.status !== 0) {
+    const output = [result.stderr, result.stdout].filter(Boolean).join("\n").trim();
+    if (output.includes("received response code 402") || output.includes("Payment information is required")) {
+      throw new Error(
+        [
+          "Render rejected service creation with HTTP 402.",
+          'gpush now defaults new services to the "free" plan, but this workspace still needs billing enabled or a plan that your account can create.',
+          "Add a payment method in https://dashboard.render.com/billing, or create the service once in the Render Dashboard and rerun gpush to deploy the existing service."
+        ].join(" ")
+      );
+    }
+
     throw new Error(
-      result.stderr ||
-        result.stdout ||
+      output ||
         'Render service creation failed. Make sure your Render account has Git deployment access to this GitHub repository.'
     );
+  }
+
+  if (!result.stdout) {
+    return null;
+  }
+
+  try {
+    return normalizeSingleService(JSON.parse(result.stdout));
+  } catch {
+    return null;
   }
 }
 
