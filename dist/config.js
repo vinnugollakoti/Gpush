@@ -20,7 +20,8 @@ export function loadConfig() {
         username: parsed.username,
         token: parsed.token,
         defaultVisibility: parsed.defaultVisibility === "public" ? "public" : "private",
-        clientId: parsed.clientId || DEFAULT_GITHUB_CLIENT_ID
+        clientId: parsed.clientId || DEFAULT_GITHUB_CLIENT_ID,
+        renderApiKey: parsed.renderApiKey?.trim() || undefined
     };
 }
 export function saveConfig(config) {

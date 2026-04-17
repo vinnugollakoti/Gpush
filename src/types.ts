@@ -5,6 +5,7 @@ export interface GPushConfig {
   token: string;
   defaultVisibility: Visibility;
   clientId?: string;
+  renderApiKey?: string;
 }
 
 export interface RepoInfo {
