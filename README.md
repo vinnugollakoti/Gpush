@@ -93,6 +93,7 @@ This command:
 - Adds all files
 - Commits changes
 - Pushes to `origin/<branch>`
+- Can create and merge a GitHub pull request when you choose the merge option
 
 ## 4. Verify repo state
 
@@ -167,4 +168,4 @@ If Render returns a billing error while creating the service, `gpush` now explai
 - It relies on local `git` being installed and available on your machine.
 - Vercel deployments rely on the local `vercel` CLI being installed and available on your machine.
 - Render deployments rely on the local `render` CLI being installed and available on your machine.
-- The merge flow currently performs a local merge and pushes the target branch.
+- The `gpush create` merge prompt creates a GitHub pull request and merges that pull request before syncing the target branch locally.

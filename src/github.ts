@@ -23,6 +23,13 @@ interface AccessTokenPendingResponse {
   error_uri?: string;
 }
 
+export interface PullRequestInfo {
+  number: number;
+  htmlUrl: string;
+  state: string;
+  merged: boolean;
+}
+
 async function githubRequest<T>(config: GPushConfig, pathname: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_ROOT}${pathname}`, {
     ...init,
@@ -154,4 +161,46 @@ export async function getRepository(config: GPushConfig, owner: string, repo: st
     private: details.private,
     defaultBranch: details.default_branch
   };
+}
+
+export async function createPullRequest(
+  config: GPushConfig,
+  owner: string,
+  repo: string,
+  sourceBranch: string,
+  targetBranch: string
+): Promise<PullRequestInfo> {
+  const pull = await githubRequest<any>(config, `/repos/${owner}/${repo}/pulls`, {
+    method: "POST",
+    body: JSON.stringify({
+      title: `Merge ${sourceBranch} into ${targetBranch}`,
+      head: sourceBranch,
+      base: targetBranch,
+      body: "Created by gpush."
+    })
+  });
+
+  return {
+    number: pull.number,
+    htmlUrl: pull.html_url,
+    state: pull.state,
+    merged: Boolean(pull.merged)
+  };
+}
+
+export async function mergePullRequest(
+  config: GPushConfig,
+  owner: string,
+  repo: string,
+  pullNumber: number,
+  sourceBranch: string,
+  targetBranch: string
+): Promise<void> {
+  await githubRequest(config, `/repos/${owner}/${repo}/pulls/${pullNumber}/merge`, {
+    method: "PUT",
+    body: JSON.stringify({
+      commit_title: `merge: ${sourceBranch} -> ${targetBranch}`,
+      merge_method: "merge"
+    })
+  });
 }

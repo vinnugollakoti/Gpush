@@ -100,3 +100,29 @@ export async function getRepository(config, owner, repo) {
         defaultBranch: details.default_branch
     };
 }
+export async function createPullRequest(config, owner, repo, sourceBranch, targetBranch) {
+    const pull = await githubRequest(config, `/repos/${owner}/${repo}/pulls`, {
+        method: "POST",
+        body: JSON.stringify({
+            title: `Merge ${sourceBranch} into ${targetBranch}`,
+            head: sourceBranch,
+            base: targetBranch,
+            body: "Created by gpush."
+        })
+    });
+    return {
+        number: pull.number,
+        htmlUrl: pull.html_url,
+        state: pull.state,
+        merged: Boolean(pull.merged)
+    };
+}
+export async function mergePullRequest(config, owner, repo, pullNumber, sourceBranch, targetBranch) {
+    await githubRequest(config, `/repos/${owner}/${repo}/pulls/${pullNumber}/merge`, {
+        method: "PUT",
+        body: JSON.stringify({
+            commit_title: `merge: ${sourceBranch} -> ${targetBranch}`,
+            merge_method: "merge"
+        })
+    });
+}
