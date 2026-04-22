@@ -1,6 +1,6 @@
 import { interactiveSetup, loadConfig, saveConfig } from "./config.js";
-import { createRepository, getAuthenticatedUser, getRepository, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
-import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, runGit, setOrigin } from "./git.js";
+import { createPullRequest, createRepository, getAuthenticatedUser, getRepository, mergePullRequest, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
+import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pullBranch, pushBranch, runGit, setOrigin } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
 import { canInstallRenderWithBrew, copyToClipboard, createRenderService, deployRenderService, ensureRenderAvailable, findRenderServiceByName, getCurrentRenderWorkspace, getRenderUser, installRenderWithBrew, isRenderAvailable, listRenderWorkspaces, loadRenderProjectState, parseDotEnv, runRenderLogin, saveRenderProjectState, setRenderWorkspace, syncRenderEnvVars } from "./render.js";
@@ -523,7 +523,7 @@ export async function runInit(repoNameArg, visibilityArg) {
 }
 export async function runBranchPush(branchName) {
     ensureGitAvailable();
-    loadConfig();
+    const config = loadConfig();
     if (!isGitRepo()) {
         throw new Error(`This folder is not a git repository yet. Run "gpush init" first.`);
     }
@@ -554,12 +554,26 @@ export async function runBranchPush(branchName) {
         return;
     }
     const targetBranch = mergePreference === "main" ? "main" : await askTargetBranch();
-    note(`Merging ${branchName} into ${targetBranch}.`);
-    mergeIntoTarget(branchName, targetBranch);
-    celebrate("merge", `Merged ${branchName} into ${targetBranch} and synced ${targetBranch}.`);
+    const remote = getRemoteUrl("origin");
+    if (!remote) {
+        throw new Error(`Origin remote is not configured. Run "gpush init" first.`);
+    }
+    const parsed = parseGitHubRemote(remote);
+    if (!parsed) {
+        throw new Error(`Origin remote is not a GitHub URL: ${remote}`);
+    }
+    note(`Creating a pull request from ${branchName} into ${targetBranch}.`);
+    const pull = await createPullRequest(config, parsed.owner, parsed.repo, branchName, targetBranch);
+    note(`Pull request #${pull.number} is ready. Merging it on GitHub.`);
+    await mergePullRequest(config, parsed.owner, parsed.repo, pull.number, branchName, targetBranch);
+    runGit(["fetch", "origin"], process.cwd(), true);
+    checkoutBranch(targetBranch);
+    pullBranch(targetBranch);
+    celebrate("merge", `Created and merged pull request #${pull.number} into ${targetBranch}.`, pull.htmlUrl);
     list([
         { label: "Current branch", value: getCurrentBranch() },
-        { label: "Target branch", value: targetBranch }
+        { label: "Target branch", value: targetBranch },
+        { label: "Pull request", value: `#${pull.number}` }
     ]);
 }
 export async function runStatus() {
