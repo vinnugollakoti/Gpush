@@ -673,6 +673,10 @@ export async function runBranchPush(branchName: string): Promise<void> {
     pushBranch(branchName);
   }
 
+  if (!committed && getStatusSummary().hasCommits) {
+    pushBranch(branchName);
+  }
+
   const summary = getStatusSummary();
   celebrate("branch", `Branch ${branchName} is ready.`, summary.remoteUrl ?? undefined);
   list([
@@ -691,7 +695,6 @@ export async function runBranchPush(branchName: string): Promise<void> {
     return;
   }
 
-  const targetBranch = mergePreference === "main" ? "main" : await askTargetBranch();
   const remote = getRemoteUrl("origin");
   if (!remote) {
     throw new Error(`Origin remote is not configured. Run "gpush init" first.`);
@@ -700,6 +703,21 @@ export async function runBranchPush(branchName: string): Promise<void> {
   const parsed = parseGitHubRemote(remote);
   if (!parsed) {
     throw new Error(`Origin remote is not a GitHub URL: ${remote}`);
+  }
+
+  const repo = await getRepository(config, parsed.owner, parsed.repo);
+  const targetBranch = mergePreference === "main" ? (repo.defaultBranch || "main") : await askTargetBranch();
+
+  runGit(["fetch", "origin"], process.cwd(), true);
+  const ahead = runGit(
+    ["rev-list", "--right-only", "--count", `origin/${targetBranch}...origin/${branchName}`],
+    process.cwd(),
+    true
+  );
+  if (ahead.status === 0 && ahead.stdout === "0") {
+    warn(`No new commits from ${branchName} are ahead of ${targetBranch}. Skipping pull request creation.`);
+    note(`You are still on branch ${getCurrentBranch()}.`);
+    return;
   }
 
   note(`Creating a pull request from ${branchName} into ${targetBranch}.`);
