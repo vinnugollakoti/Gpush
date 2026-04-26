@@ -1,6 +1,6 @@
 import { interactiveSetup, loadConfig, saveConfig } from "./config.js";
 import { createPullRequest, createRepository, getAuthenticatedUser, getRepository, mergePullRequest, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
-import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pullBranch, pushBranch, runGit, setOrigin } from "./git.js";
+import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, runGit, setOrigin, syncBranchFromRemote } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
 import { canInstallRenderWithBrew, copyToClipboard, createRenderService, deployRenderService, ensureRenderAvailable, findRenderServiceByName, getCurrentRenderWorkspace, getRenderUser, installRenderWithBrew, isRenderAvailable, listRenderWorkspaces, loadRenderProjectState, parseDotEnv, runRenderLogin, saveRenderProjectState, setRenderWorkspace, syncRenderEnvVars } from "./render.js";
@@ -577,9 +577,8 @@ export async function runBranchPush(branchName) {
     const pull = await createPullRequest(config, parsed.owner, parsed.repo, branchName, targetBranch);
     note(`Pull request #${pull.number} is ready. Merging it on GitHub.`);
     await mergePullRequest(config, parsed.owner, parsed.repo, pull.number, branchName, targetBranch);
-    runGit(["fetch", "origin"], process.cwd(), true);
-    checkoutBranch(targetBranch);
-    pullBranch(targetBranch);
+    note(`Updating local ${targetBranch} from origin/${targetBranch}.`);
+    syncBranchFromRemote(targetBranch);
     celebrate("merge", `Created and merged pull request #${pull.number} into ${targetBranch}.`, pull.htmlUrl);
     list([
         { label: "Current branch", value: getCurrentBranch() },

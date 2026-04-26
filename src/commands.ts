@@ -13,10 +13,10 @@ import {
   isGitRepo,
   mergeIntoTarget,
   parseGitHubRemote,
-  pullBranch,
   pushBranch,
   runGit,
-  setOrigin
+  setOrigin,
+  syncBranchFromRemote
 } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { Visibility } from "./types.js";
@@ -725,9 +725,8 @@ export async function runBranchPush(branchName: string): Promise<void> {
   note(`Pull request #${pull.number} is ready. Merging it on GitHub.`);
   await mergePullRequest(config, parsed.owner, parsed.repo, pull.number, branchName, targetBranch);
 
-  runGit(["fetch", "origin"], process.cwd(), true);
-  checkoutBranch(targetBranch);
-  pullBranch(targetBranch);
+  note(`Updating local ${targetBranch} from origin/${targetBranch}.`);
+  syncBranchFromRemote(targetBranch);
 
   celebrate("merge", `Created and merged pull request #${pull.number} into ${targetBranch}.`, pull.htmlUrl);
   list([

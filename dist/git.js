@@ -50,6 +50,18 @@ export function checkoutBranch(branch, cwd = process.cwd()) {
         run("git", ["checkout", "-b", branch], cwd);
     }
 }
+export function checkoutRemoteBranch(branch, cwd = process.cwd()) {
+    const remoteBranch = `origin/${branch}`;
+    const hasRemoteBranch = run("git", ["rev-parse", "--verify", remoteBranch], cwd, true).status === 0;
+    if (!hasRemoteBranch) {
+        throw new Error(`Remote branch ${remoteBranch} was not found.`);
+    }
+    if (branchExists(branch, cwd)) {
+        run("git", ["checkout", branch], cwd);
+        return;
+    }
+    run("git", ["checkout", "-b", branch, "--track", remoteBranch], cwd);
+}
 export function addAll(cwd = process.cwd()) {
     run("git", ["add", "."], cwd);
 }
@@ -91,12 +103,15 @@ export function pushBranch(branch, cwd = process.cwd()) {
     run("git", ["push", "-u", "origin", branch], cwd);
 }
 export function pullBranch(branch, cwd = process.cwd()) {
-    run("git", ["pull", "--ff-only", "origin", branch], cwd, true);
+    run("git", ["pull", "--ff-only", "origin", branch], cwd);
+}
+export function syncBranchFromRemote(branch, cwd = process.cwd()) {
+    run("git", ["fetch", "origin", branch], cwd);
+    checkoutRemoteBranch(branch, cwd);
+    run("git", ["merge", "--ff-only", `origin/${branch}`], cwd);
 }
 export function mergeIntoTarget(sourceBranch, targetBranch, cwd = process.cwd()) {
-    run("git", ["fetch", "origin"], cwd, true);
-    checkoutBranch(targetBranch, cwd);
-    pullBranch(targetBranch, cwd);
+    syncBranchFromRemote(targetBranch, cwd);
     run("git", ["merge", "--no-ff", sourceBranch, "-m", `merge: ${sourceBranch} -> ${targetBranch}`], cwd);
     pushBranch(targetBranch, cwd);
 }
