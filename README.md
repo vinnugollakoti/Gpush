@@ -9,6 +9,7 @@
 - Merge a branch into `main` with `gpush merge <branch>`
 - Verify branch and file-change details with `gpush verify`
 - Switch GitHub visibility with `gpush switch public|private`
+- Create a GitHub gist from a file with `gpush gist <filename>`
 - Connect and deploy frontend projects to Vercel with `gpush setup vercel` and `gpush deploy vercel`
 - Connect and deploy backend projects to Render with `gpush setup render` and `gpush deploy render`
 
@@ -57,7 +58,22 @@ You can also choose token-paste mode during setup if you do not want browser aut
 
 The package already includes the GitHub OAuth app client ID for browser login, so end users do not need to enter it manually.
 
-## 2. Create and push a repository from the current folder
+## 2. Create a GitHub gist from a file
+
+```bash
+gpush gist filename.py
+```
+
+This command:
+
+- Checks that `filename.py` exists in the current folder
+- Asks whether the gist should be private or public
+- Creates the gist with your connected GitHub account
+- Prints the gist link directly in the terminal
+
+If the saved GitHub login does not have gist permission yet, `gpush` asks GitHub for that permission and retries.
+
+## 3. Create and push a repository from the current folder
 
 ```bash
 gpush init
@@ -80,7 +96,7 @@ This command:
 - Pushes to `main`
 - Prints the repo link in a styled terminal output
 
-## 3. Push changes to a branch
+## 4. Push changes to a branch
 
 ```bash
 gpush create feature-login
@@ -95,7 +111,7 @@ This command:
 - Pushes to `origin/<branch>`
 - Can create and merge a GitHub pull request when you choose the merge option
 
-## 4. Verify repo state
+## 5. Verify repo state
 
 ```bash
 gpush verify
@@ -109,7 +125,7 @@ Shows:
 - Remote information
 - Ahead/behind details when upstream exists
 
-## 5. Merge a branch into main
+## 6. Merge a branch into main
 
 ```bash
 gpush merge feature-login
@@ -121,14 +137,14 @@ Optional target branch:
 gpush merge feature-login develop
 ```
 
-## 6. Switch visibility
+## 7. Switch visibility
 
 ```bash
 gpush switch private
 gpush switch public
 ```
 
-## 7. Connect Vercel and deploy
+## 8. Connect Vercel and deploy
 
 ```bash
 gpush setup vercel
@@ -143,7 +159,7 @@ This flow:
 - Lets Vercel auto-detect the framework and essential build settings
 - Creates either a preview or production deployment and prints the deployment URL
 
-## 8. Connect Render and deploy a backend
+## 9. Connect Render and deploy a backend
 
 ```bash
 gpush setup render

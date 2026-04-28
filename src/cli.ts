@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { runAccess, runBranchList, runBranchPush, runDeploy, runGitPassthrough, runInit, runLogin, runMerge, runRenderSetup, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
+import { runAccess, runBranchList, runBranchPush, runDeploy, runGist, runGitPassthrough, runInit, runLogin, runMerge, runRenderSetup, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 import { createRequire } from "node:module";
 
@@ -70,6 +70,15 @@ async function main(): Promise<void> {
 
     if (command === "access") {
       await runAccess();
+      return;
+    }
+
+    if (command === "gist") {
+      const filename = rest[0];
+      if (!filename) {
+        throw new Error(`Usage: gpush gist <filename>`);
+      }
+      await runGist(filename);
       return;
     }
 

@@ -73,6 +73,14 @@ const artByVariant = {
         "        / ____ \\",
         "       /_/    \\_\\",
         "      frontend launch"
+    ],
+    gist: [
+        "        .--------------.",
+        "       /   GIST FILE   /|",
+        "      /_______________/ |",
+        "      |  code shared  | |",
+        "      |  link ready   | /",
+        "      '---------------'"
     ]
 };
 function colorize(color, value) {
@@ -207,6 +215,7 @@ export function printHelp() {
     console.log("  gpush deploy vercel                  Create a Vercel preview deployment");
     console.log("  gpush deploy vercel --prod           Create a Vercel production deployment");
     console.log("  gpush deploy render                  Create a Render backend deployment");
+    console.log("  gpush gist <filename>                Create a public or private GitHub gist from a file");
     console.log("  gpush status                         Show git status in a visual terminal view");
     console.log("  gpush branch                         Show local and remote branches in a visual terminal view");
     console.log("  gpush verify                         Show branch, remotes, and change counts in terminal");
@@ -225,6 +234,7 @@ export function printHelp() {
     console.log("  gpush deploy vercel");
     console.log("  gpush deploy vercel --prod");
     console.log("  gpush deploy render");
+    console.log("  gpush gist filename.py");
     console.log("  gpush status");
     console.log("  gpush branch");
     console.log("  gpush create feature/login-screen");
