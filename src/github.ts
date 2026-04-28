@@ -30,6 +30,12 @@ export interface PullRequestInfo {
   merged: boolean;
 }
 
+export interface GistInfo {
+  id: string;
+  htmlUrl: string;
+  public: boolean;
+}
+
 async function githubRequest<T>(config: GPushConfig, pathname: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_ROOT}${pathname}`, {
     ...init,
@@ -203,4 +209,29 @@ export async function mergePullRequest(
       merge_method: "merge"
     })
   });
+}
+
+export async function createGist(
+  config: GPushConfig,
+  filename: string,
+  content: string,
+  isPublic: boolean
+): Promise<GistInfo> {
+  const gist = await githubRequest<any>(config, "/gists", {
+    method: "POST",
+    body: JSON.stringify({
+      public: isPublic,
+      files: {
+        [filename]: {
+          content
+        }
+      }
+    })
+  });
+
+  return {
+    id: gist.id,
+    htmlUrl: gist.html_url,
+    public: Boolean(gist.public)
+  };
 }

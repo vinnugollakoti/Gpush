@@ -1,5 +1,5 @@
 import { interactiveSetup, loadConfig, saveConfig } from "./config.js";
-import { createPullRequest, createRepository, getAuthenticatedUser, getRepository, mergePullRequest, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
+import { createGist, createPullRequest, createRepository, getAuthenticatedUser, getRepository, mergePullRequest, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
 import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, runGit, setOrigin, syncBranchFromRemote } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
@@ -31,6 +31,17 @@ async function askRepoVisibility() {
         output: process.stdout
     });
     const raw = (await rl.question('Repository visibility? Enter "p" for public or "r" for private [default: r/private]: '))
+        .trim()
+        .toLowerCase();
+    rl.close();
+    return raw === "p" || raw === "public" ? "public" : "private";
+}
+async function askGistVisibility() {
+    const rl = createInterface({
+        input: process.stdin,
+        output: process.stdout
+    });
+    const raw = (await rl.question('Gist visibility? Enter "p" for public or "r" for private [default: r/private]: '))
         .trim()
         .toLowerCase();
     rl.close();
@@ -298,7 +309,7 @@ async function ensureRenderWorkspaceSelected() {
     setRenderWorkspace(selected);
     return selected;
 }
-export async function runSetup() {
+export async function runSetup(authScope = "repo gist") {
     title("gpush setup");
     let existingConfig;
     try {
@@ -310,7 +321,7 @@ export async function runSetup() {
     const setup = await interactiveSetup(existingConfig);
     let token;
     if (setup.authMode === "browser") {
-        const device = await requestDeviceCode(setup.clientId, "repo");
+        const device = await requestDeviceCode(setup.clientId, authScope);
         section("Browser login");
         info("Verification URL", device.verification_uri);
         info("User code", device.user_code);
@@ -364,7 +375,8 @@ export async function runSetup() {
         username: me.login,
         token,
         defaultVisibility: existingConfig?.defaultVisibility === "public" ? "public" : "private",
-        clientId: setup.clientId ?? undefined
+        clientId: setup.clientId ?? undefined,
+        renderApiKey: existingConfig?.renderApiKey
     });
     celebrateSetup(me.login, "visibility chosen during init");
     success(`Signed in successfully as ${me.login}.`);
@@ -735,6 +747,60 @@ export async function runAccess() {
         { label: "Repository", value: repo.name },
         { label: "Visibility", value: repo.private ? "private" : "public" },
         { label: "Default branch", value: repo.defaultBranch ?? "main" }
+    ]);
+}
+function isGistAuthError(error) {
+    if (!(error instanceof Error)) {
+        return false;
+    }
+    return error.message.includes("GitHub API failed (401)") || error.message.includes("GitHub API failed (403)");
+}
+async function loadConfigForGist() {
+    try {
+        return loadConfig();
+    }
+    catch {
+        note('GitHub login is needed before creating a gist, so gpush will run "gpush setup" first.');
+        await runSetup("repo gist");
+        return loadConfig();
+    }
+}
+export async function runGist(filename) {
+    title("gpush gist");
+    const filePath = path.resolve(process.cwd(), filename);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+        throw new Error(`${filename} didn't exist in this folder.`);
+    }
+    let config = await loadConfigForGist();
+    const visibility = await askGistVisibility();
+    const isPublic = visibility === "public";
+    const content = fs.readFileSync(filePath, "utf8");
+    const gistFilename = path.basename(filename);
+    section("Creating gist");
+    info("File", gistFilename);
+    info("Visibility", visibility);
+    try {
+        const gist = await createGist(config, gistFilename, content, isPublic);
+        celebrate("gist", `Created ${visibility} gist for ${gistFilename}.`, gist.htmlUrl);
+        list([
+            { label: "Visibility", value: gist.public ? "public" : "private" },
+            { label: "Gist", value: gist.id }
+        ]);
+        return;
+    }
+    catch (error) {
+        if (!isGistAuthError(error)) {
+            throw error;
+        }
+    }
+    warn("GitHub needs gist permission for this account. Re-authorizing now.");
+    await runSetup("repo gist");
+    config = loadConfig();
+    const gist = await createGist(config, gistFilename, content, isPublic);
+    celebrate("gist", `Created ${visibility} gist for ${gistFilename}.`, gist.htmlUrl);
+    list([
+        { label: "Visibility", value: gist.public ? "public" : "private" },
+        { label: "Gist", value: gist.id }
     ]);
 }
 export async function runMerge(sourceBranch, targetBranch = "main") {

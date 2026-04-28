@@ -126,3 +126,21 @@ export async function mergePullRequest(config, owner, repo, pullNumber, sourceBr
         })
     });
 }
+export async function createGist(config, filename, content, isPublic) {
+    const gist = await githubRequest(config, "/gists", {
+        method: "POST",
+        body: JSON.stringify({
+            public: isPublic,
+            files: {
+                [filename]: {
+                    content
+                }
+            }
+        })
+    });
+    return {
+        id: gist.id,
+        htmlUrl: gist.html_url,
+        public: Boolean(gist.public)
+    };
+}
