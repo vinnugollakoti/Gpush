@@ -947,7 +947,11 @@ function isGistAuthError(error: unknown): boolean {
     return false;
   }
 
-  return error.message.includes("GitHub API failed (401)") || error.message.includes("GitHub API failed (403)");
+  return (
+    error.message.includes("GitHub API failed (401)") ||
+    error.message.includes("GitHub API failed (403)") ||
+    error.message.includes("GitHub API failed (404)")
+  );
 }
 
 async function loadConfigForGist() {
