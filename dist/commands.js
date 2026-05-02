@@ -1,6 +1,6 @@
 import { interactiveSetup, loadConfig, saveConfig } from "./config.js";
 import { createGist, createPullRequest, createRepository, getAuthenticatedUser, getRepository, mergePullRequest, requestDeviceCode, pollDeviceAccessToken, updateRepositoryVisibility } from "./github.js";
-import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, runGit, setOrigin, syncBranchFromRemote } from "./git.js";
+import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentBranch, getGitRoot, getRemoteUrl, getRepoNameFromFolder, getStatusSummary, initRepository, isGitRoot, isGitRepo, mergeIntoTarget, parseGitHubRemote, pushBranch, runGit, setOrigin, syncBranchFromRemote } from "./git.js";
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
 import { canInstallRenderWithBrew, copyToClipboard, createRenderService, deployRenderService, ensureRenderAvailable, findRenderServiceByName, getCurrentRenderWorkspace, getRenderUser, installRenderWithBrew, isRenderAvailable, listRenderWorkspaces, loadRenderProjectState, parseDotEnv, runRenderLogin, saveRenderProjectState, setRenderWorkspace, syncRenderEnvVars } from "./render.js";
@@ -247,6 +247,9 @@ async function askYesNo(prompt, defaultYes = true) {
         return defaultYes;
     }
     return raw === "y" || raw === "yes";
+}
+async function askPushToNewRepo() {
+    return askYesNo("This folder is already linked to a git repository. Do you want to push all files to the new repo?", true);
 }
 async function askEnvImport(envCount) {
     return askYesNo(`Found ${envCount} entries in .env. Import them into the deployment environment without printing values?`, true);
@@ -502,18 +505,36 @@ export async function runInit(repoNameArg, visibilityArg) {
     ensureGitAvailable();
     const config = loadConfig();
     const repoName = sanitizeRepoName(repoNameArg || getRepoNameFromFolder());
+    const existingGitRoot = getGitRoot();
+    const existingRemote = isGitRepo() ? getRemoteUrl("origin") : null;
+    const isNestedInExistingRepo = Boolean(existingGitRoot && !isGitRoot());
+    const isLinkedToExistingRepo = Boolean(existingRemote);
+    const shouldAskForNewRepoPush = Boolean(repoNameArg && isLinkedToExistingRepo);
+    const shouldPushToNewRepo = shouldAskForNewRepoPush ? await askPushToNewRepo() : true;
     const visibility = visibilityArg === "public" || visibilityArg === "private"
         ? visibilityArg
         : await askRepoVisibility();
     title("Create and Push Repo");
     section("Preparing project");
-    initRepository();
+    initRepository(process.cwd(), { forceHere: isNestedInExistingRepo && shouldPushToNewRepo });
     info("Local folder", process.cwd());
     info("Repo name", repoName);
     info("Visibility", visibility);
+    if (isNestedInExistingRepo) {
+        info("Parent repo", existingGitRoot);
+    }
     const repo = await createRepository(config, repoName, visibility, `Created with gpush from ${process.cwd()}`);
+    if (!shouldPushToNewRepo) {
+        celebrate("init", "Repository created. Skipped local push by request.", repo.htmlUrl);
+        list([
+            { label: "Owner", value: repo.owner },
+            { label: "Repository", value: repo.name },
+            { label: "Visibility", value: repo.private ? "private" : "public" }
+        ]);
+        return;
+    }
     section("Wiring git");
-    setOrigin(repo.cloneUrl);
+    setOrigin(repo.cloneUrl, process.cwd(), { replace: isLinkedToExistingRepo });
     const committed = commitAll(`chore: initial commit via gpush`);
     if (!committed && !getStatusSummary().hasCommits) {
         note("No files were detected for the first commit, so gpush created an empty initial commit.");

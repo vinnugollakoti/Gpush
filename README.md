@@ -97,6 +97,8 @@ This command:
 - Pushes to `main`
 - Prints the repo link in a styled terminal output
 
+If the current folder is already inside another git repository and you pass a new repo name, `gpush` asks whether to push the current folder's files to the new repo. Press Enter to accept the default yes.
+
 ## 4. Push changes to a branch
 
 ```bash
