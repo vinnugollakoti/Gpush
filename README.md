@@ -8,6 +8,7 @@
 - Push code changes by branch name with `gpush create <branch-name>`
 - Merge a branch into `main` with `gpush merge <branch>`
 - Verify branch and file-change details with `gpush verify`
+- Show configured git remotes with `gpush repo`
 - Switch GitHub visibility with `gpush switch public|private`
 - Create a GitHub gist from a file with `gpush gist <filename>`
 - Connect and deploy frontend projects to Vercel with `gpush setup vercel` and `gpush deploy vercel`
@@ -124,6 +125,12 @@ Shows:
 - Staged, unstaged, and untracked counts
 - Remote information
 - Ahead/behind details when upstream exists
+
+To print the configured git remotes directly:
+
+```bash
+gpush repo
+```
 
 ## 6. Merge a branch into main
 

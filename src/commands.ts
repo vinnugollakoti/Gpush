@@ -832,6 +832,22 @@ export async function runBranchList(): Promise<void> {
   );
 }
 
+export async function runRepo(): Promise<void> {
+  ensureGitAvailable();
+
+  if (!isGitRepo()) {
+    throw new Error(`This folder is not a git repository.`);
+  }
+
+  const remotes = runGit(["remote", "-v"], process.cwd(), true).stdout;
+  if (!remotes) {
+    throw new Error(`No git remotes are configured in this folder.`);
+  }
+
+  title("Repo Remotes");
+  console.log(remotes);
+}
+
 export async function runVerify(): Promise<void> {
   ensureGitAvailable();
 
