@@ -1,6 +1,6 @@
 {
   "name": "gpushx",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "A friendly CLI to create GitHub repositories, push branches, verify changes, and manage repo visibility.",
   "type": "module",
   "bin": {
