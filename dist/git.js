@@ -22,8 +22,16 @@ export function ensureGitAvailable() {
 export function isGitRepo(cwd = process.cwd()) {
     return run("git", ["rev-parse", "--is-inside-work-tree"], cwd, true).status === 0;
 }
-export function initRepository(cwd = process.cwd()) {
-    if (isGitRepo(cwd)) {
+export function getGitRoot(cwd = process.cwd()) {
+    const result = run("git", ["rev-parse", "--show-toplevel"], cwd, true);
+    return result.status === 0 ? path.resolve(result.stdout) : null;
+}
+export function isGitRoot(cwd = process.cwd()) {
+    const root = getGitRoot(cwd);
+    return root === path.resolve(cwd);
+}
+export function initRepository(cwd = process.cwd(), options = {}) {
+    if (!options.forceHere && isGitRepo(cwd)) {
         return;
     }
     const initMain = run("git", ["init", "-b", "main"], cwd, true);
@@ -86,10 +94,14 @@ export function getRemoteUrl(remote = "origin", cwd = process.cwd()) {
     const result = run("git", ["remote", "get-url", remote], cwd, true);
     return result.status === 0 ? result.stdout : null;
 }
-export function setOrigin(url, cwd = process.cwd()) {
+export function setOrigin(url, cwd = process.cwd(), options = {}) {
     const existing = getRemoteUrl("origin", cwd);
     if (!existing) {
         run("git", ["remote", "add", "origin", url], cwd);
+        return;
+    }
+    if (options.replace) {
+        run("git", ["remote", "set-url", "origin", url], cwd);
         return;
     }
     if (existing !== url) {

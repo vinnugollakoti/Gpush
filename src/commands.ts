@@ -6,10 +6,12 @@ import {
   commitEmpty,
   ensureGitAvailable,
   getCurrentBranch,
+  getGitRoot,
   getRemoteUrl,
   getRepoNameFromFolder,
   getStatusSummary,
   initRepository,
+  isGitRoot,
   isGitRepo,
   mergeIntoTarget,
   parseGitHubRemote,
@@ -334,6 +336,10 @@ async function askYesNo(prompt: string, defaultYes = true): Promise<boolean> {
   return raw === "y" || raw === "yes";
 }
 
+async function askPushToNewRepo(): Promise<boolean> {
+  return askYesNo("This folder is already linked to a git repository. Do you want to push all files to the new repo?", true);
+}
+
 async function askEnvImport(envCount: number): Promise<boolean> {
   return askYesNo(
     `Found ${envCount} entries in .env. Import them into the deployment environment without printing values?`,
@@ -631,6 +637,12 @@ export async function runInit(repoNameArg?: string, visibilityArg?: string): Pro
   ensureGitAvailable();
   const config = loadConfig();
   const repoName = sanitizeRepoName(repoNameArg || getRepoNameFromFolder());
+  const existingGitRoot = getGitRoot();
+  const existingRemote = isGitRepo() ? getRemoteUrl("origin") : null;
+  const isNestedInExistingRepo = Boolean(existingGitRoot && !isGitRoot());
+  const isLinkedToExistingRepo = Boolean(existingRemote);
+  const shouldAskForNewRepoPush = Boolean(repoNameArg && isLinkedToExistingRepo);
+  const shouldPushToNewRepo = shouldAskForNewRepoPush ? await askPushToNewRepo() : true;
   const visibility: Visibility =
     visibilityArg === "public" || visibilityArg === "private"
       ? visibilityArg
@@ -638,15 +650,28 @@ export async function runInit(repoNameArg?: string, visibilityArg?: string): Pro
 
   title("Create and Push Repo");
   section("Preparing project");
-  initRepository();
+  initRepository(process.cwd(), { forceHere: isNestedInExistingRepo && shouldPushToNewRepo });
   info("Local folder", process.cwd());
   info("Repo name", repoName);
   info("Visibility", visibility);
+  if (isNestedInExistingRepo) {
+    info("Parent repo", existingGitRoot as string);
+  }
 
   const repo = await createRepository(config, repoName, visibility, `Created with gpush from ${process.cwd()}`);
 
+  if (!shouldPushToNewRepo) {
+    celebrate("init", "Repository created. Skipped local push by request.", repo.htmlUrl);
+    list([
+      { label: "Owner", value: repo.owner },
+      { label: "Repository", value: repo.name },
+      { label: "Visibility", value: repo.private ? "private" : "public" }
+    ]);
+    return;
+  }
+
   section("Wiring git");
-  setOrigin(repo.cloneUrl);
+  setOrigin(repo.cloneUrl, process.cwd(), { replace: isLinkedToExistingRepo });
   const committed = commitAll(`chore: initial commit via gpush`);
   if (!committed && !getStatusSummary().hasCommits) {
     note("No files were detected for the first commit, so gpush created an empty initial commit.");
