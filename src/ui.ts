@@ -253,6 +253,8 @@ export function printHelp(): void {
   console.log("  gpush deploy vercel --prod           Create a Vercel production deployment");
   console.log("  gpush deploy render                  Create a Render backend deployment");
   console.log("  gpush gist <filename>                Create a public or private GitHub gist from a file");
+  console.log("  gpush list ports                     Show TCP ports currently listening on this machine");
+  console.log("  gpush kill port <port-number>        Stop the process listening on a port");
   console.log("  gpush repo                           Show git remotes like git remote -v");
   console.log("  gpush status                         Show git status in a visual terminal view");
   console.log("  gpush branch                         Show local and remote branches in a visual terminal view");
@@ -273,6 +275,8 @@ export function printHelp(): void {
   console.log("  gpush deploy vercel --prod");
   console.log("  gpush deploy render");
   console.log("  gpush gist filename.py");
+  console.log("  gpush list ports");
+  console.log("  gpush kill port 3000");
   console.log("  gpush repo");
   console.log("  gpush status");
   console.log("  gpush branch");

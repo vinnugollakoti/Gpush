@@ -13,6 +13,8 @@
 - Create a GitHub gist from a file with `gpush gist <filename>`
 - Connect and deploy frontend projects to Vercel with `gpush setup vercel` and `gpush deploy vercel`
 - Connect and deploy backend projects to Render with `gpush setup render` and `gpush deploy render`
+- List local listening ports with `gpush list ports`
+- Stop the process listening on a port with `gpush kill port <port-number>`
 
 ## Why this exists
 
@@ -153,7 +155,23 @@ gpush switch private
 gpush switch public
 ```
 
-## 8. Connect Vercel and deploy
+## 8. List and close local ports
+
+```bash
+gpush list ports
+```
+
+This lists TCP ports currently listening on your machine, including the port number, process ID, app name, and local address.
+
+To stop the process listening on a port:
+
+```bash
+gpush kill port 3000
+```
+
+This works on macOS, Linux, and Windows. If a process was started with elevated permissions, run your terminal as administrator/root and try again.
+
+## 9. Connect Vercel and deploy
 
 ```bash
 gpush setup vercel
@@ -168,7 +186,7 @@ This flow:
 - Lets Vercel auto-detect the framework and essential build settings
 - Creates either a preview or production deployment and prints the deployment URL
 
-## 9. Connect Render and deploy a backend
+## 10. Connect Render and deploy a backend
 
 ```bash
 gpush setup render
