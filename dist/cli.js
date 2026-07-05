@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { runAccess, runBranchList, runBranchPush, runDeploy, runGist, runGitPassthrough, runInit, runLogin, runMerge, runRenderSetup, runRepo, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
+import { runAccess, runBranchList, runBranchPush, runDeploy, runGist, runGitPassthrough, runInit, runKillPort, runListPorts, runLogin, runMerge, runRenderSetup, runRepo, runSetup, runStatus, runVerify, runVercelSetup, runVisibility } from "./commands.js";
 import { error, printHelp } from "./ui.js";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json");
 async function main() {
     const [, , command, ...rest] = process.argv;
-    if (!command || command === "--help" || command === "-h" || command === "help" || command === "-list" || command === "list") {
+    if (!command || command === "--help" || command === "-h" || command === "help" || command === "-list" || (command === "list" && rest[0] !== "ports")) {
         printHelp();
         return;
     }
@@ -29,6 +29,20 @@ async function main() {
         }
         if (command === "login") {
             await runLogin();
+            return;
+        }
+        if (command === "list") {
+            if (rest[0] !== "ports") {
+                throw new Error(`Usage: gpush list ports`);
+            }
+            await runListPorts();
+            return;
+        }
+        if (command === "kill") {
+            if (rest[0] !== "port" || !rest[1]) {
+                throw new Error(`Usage: gpush kill port <port-number>`);
+            }
+            await runKillPort(rest[1]);
             return;
         }
         if (command === "init") {

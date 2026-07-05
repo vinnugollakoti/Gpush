@@ -4,6 +4,7 @@ import { checkoutBranch, commitAll, commitEmpty, ensureGitAvailable, getCurrentB
 import { block, celebrate, celebrateSetup, info, list, note, section, showVisibilitySymbol, success, title, warn } from "./ui.js";
 import { assignVercelAlias, connectVercelGit, deployToVercel, doesVercelAliasExist, ensureVercelAvailable, getVercelLink, getVercelUser, isVercelLinked, resetLocalVercelLink, runVercelLink, runVercelLogin } from "./vercel.js";
 import { canInstallRenderWithBrew, copyToClipboard, createRenderService, deployRenderService, ensureRenderAvailable, findRenderServiceByName, getCurrentRenderWorkspace, getRenderUser, installRenderWithBrew, isRenderAvailable, listRenderWorkspaces, loadRenderProjectState, parseDotEnv, runRenderLogin, saveRenderProjectState, setRenderWorkspace, syncRenderEnvVars } from "./render.js";
+import { findPortProcesses, killProcess, listPortProcesses } from "./ports.js";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import fs from "node:fs";
@@ -281,6 +282,13 @@ function normalizeRenderRootDirectory(value) {
     const trimmed = value.trim();
     return trimmed === "" ? "." : trimmed.replace(/\/+$/g, "") || ".";
 }
+function parsePortArg(value) {
+    const port = Number.parseInt(value, 10);
+    if (!/^\d+$/.test(value) || !Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error(`Port must be a number between 1 and 65535.`);
+    }
+    return port;
+}
 async function ensureRenderReadyForUse() {
     if (isRenderAvailable()) {
         return;
@@ -388,6 +396,39 @@ export async function runSetup(authScope = "repo gist") {
 }
 export async function runLogin() {
     await runSetup();
+}
+export async function runListPorts() {
+    title("Running Ports");
+    const processes = listPortProcesses();
+    if (processes.length === 0) {
+        warn("No TCP listening ports were found.");
+        note("If a process is running with elevated permissions, run this terminal as administrator/root and try again.");
+        return;
+    }
+    block("TCP listeners", processes.map((processInfo) => [
+        `PORT ${String(processInfo.port).padEnd(5)}`,
+        `PID ${String(processInfo.pid).padEnd(7)}`,
+        `APP ${processInfo.command.padEnd(18)}`,
+        `ADDRESS ${processInfo.address}`
+    ].join(" • ")));
+}
+export async function runKillPort(portArg) {
+    const port = parsePortArg(portArg);
+    title("Kill Port");
+    info("Port", String(port));
+    const processes = findPortProcesses(port);
+    if (processes.length === 0) {
+        warn(`No TCP listener was found on port ${port}.`);
+        return;
+    }
+    for (const processInfo of processes) {
+        killProcess(processInfo.pid);
+    }
+    success(`Closed port ${port} by stopping ${processes.length} process${processes.length === 1 ? "" : "es"}.`);
+    list(processes.map((processInfo) => ({
+        label: `PID ${processInfo.pid}`,
+        value: `${processInfo.command} on ${processInfo.address}`
+    })));
 }
 export async function runVercelSetup() {
     title("Vercel Setup");
